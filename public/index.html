@@ -3346,9 +3346,10 @@ function drawIndicators(dt) {
     g.globalAlpha = 1;
     for (let i = DN.length - 1; i >= 0; i--) if (DN[i].t <= 0) DN.splice(i, 1);
   }
-  const boss = BOTS.on ? BOTS.list.find(b => b.boss && !b.dead && b.ready) : null;
-  if (boss) {
-    const bw = Math.min(360, W * 0.6), bx = cx - bw / 2, by = 78;
+  let bj = 0;
+  if (BOTS.on) for (const boss of BOTS.list) {
+    if (!boss.boss || boss.dead || !boss.ready) continue;
+    const bw = Math.min(360, W * 0.6), bx = cx - bw / 2, by = 78 + 28 * bj++;
     g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(bx - 2, by - 2, bw + 4, 12);
     g.fillStyle = boss.rage ? (performance.now() % 500 < 250 ? '#ff2a2a' : '#ff7a3a') : '#ffd24a'; g.fillRect(bx, by, bw * Math.max(0, boss.hp) / 100, 8);
     if (!boss.rage) { g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillRect(bx + bw * 0.4 - 1, by - 2, 2, 12); }
@@ -3433,7 +3434,7 @@ function setBotName(b, name) {
 }
 function assignAces() {
   BOTS.list.forEach((b, i) => {
-    const boss = BOTS.wave % 5 === 0 && i === 0, ace = !boss && BOTS.wave % 3 === 0 && i === 0;
+    const boss = BOTS.wave % 5 === 0 && (i === 0 || (i === 1 && BOTS.wave >= 10)), ace = !boss && BOTS.wave % 3 === 0 && i === 0;
     if (!!b.ace === ace && !!b.boss === boss) return;
     b.ace = ace; b.boss = boss;
     setBotName(b, (boss ? '👑 BOSS ' : ace ? '★ ACE ' : '🤖 ') + b.base); b.C.group.scale.setScalar(boss ? 2.2 : ace ? 1.35 : 1);
@@ -3841,7 +3842,8 @@ function stepBots(dt) {
       BOTS.list.forEach((b, i) => { if (b.dead) { b.dead = false; b.ai.t = 0.4 + i * 0.1; } });
       popup(call, '#ff9a5a');
       const lead = assignAces(), M = rollMod(); waveStats();
-      let tail = !lead ? '' : lead.boss ? '\n👑 BOSS ' + lead.base.toUpperCase() + ' IS HERE' : '\n★ ACE ' + lead.base.toUpperCase() + ' LEADS THEM';
+      const bosses = BOTS.list.filter(b => b.boss);
+      let tail = !lead ? '' : bosses.length > 1 ? '\n👑👑 TWO BOSSES: ' + bosses.map(b => b.base.toUpperCase()).join(' & ') : lead.boss ? '\n👑 BOSS ' + lead.base.toUpperCase() + ' IS HERE' : '\n★ ACE ' + lead.base.toUpperCase() + ' LEADS THEM';
       if (M) { tail += `\n${M.i} ${M.n}: ${M.d}`; popup(`TWIST: ${M.n}`, M.c); }
       showMsg(`WAVE ${BOTS.wave}: ${lead?.boss ? 'BOSS WAVE' : n + ' BOTS'}${tail}`, lead || M ? 3 : 2); sfx.combo();
       chat(lead || BOTS.list[0], 'wave', true);

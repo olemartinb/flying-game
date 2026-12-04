@@ -129,7 +129,7 @@
     Gamepad: left stick fly, RT throttle, LT brake, RB boost, A launch<br>
     <b>N</b> copy invite link &nbsp; <b>P</b> photo mode &nbsp; <b>H</b> hide this<br>
     <span style="color:#ffe04a">Style points: rolls, loops, close calls,<br>low flying, skips, boings, clouds, golden carrots</span><br>
-    <span style="color:#7fe8ff">City: land on the cyan beacon rooftops (Rooftop Hop),<br>drop onto a moving car to surf it, scare pigeons,<br>blast past yellow speed cameras<br>K rain: wet slides go further, mind the lightning<br>Ride the orange sky train round the park: land on its roof</span>
+    <span style="color:#7fe8ff">City: land on the cyan beacon rooftops (Rooftop Hop),<br>drop onto a moving car to surf it, scare pigeons,<br>blast past yellow speed cameras<br>K rain: wet slides go further, mind the lightning<br>Ride the orange sky train round the park: land on its roof<br>Bounce across the hot-air balloons (pink on the map)</span>
     <div id="joinHelp"></div>
   </div>
 </div>
@@ -2364,7 +2364,7 @@ const ACH = [
   ['slick', '💦', "Slip 'n Slide", 'Belly-slide 80 m in the rain'], ['umbrella', '☂️', 'Gust of Carrot', 'Blow an umbrella inside out'],
   ['photo', '📷', 'Paparazzi', 'Snap a photo in photo mode (P)'],
   ['train', '🚝', 'Train Surfer', 'Land on the roof of the sky train'], ['commuter', '🎫', 'Commuter', 'Ride the sky train for a whole minute'],
-  ['mindgap', '🚧', 'Mind the Gap', 'Get hit by the sky train'],
+  ['mindgap', '🚧', 'Mind the Gap', 'Get hit by the sky train'], ['balloon', '🎈', 'Balloon Hopper', 'Bounce across 3 hot-air balloons in a row'],
 ];
 const ACH_GOT = new Set((() => { try { return JSON.parse(LS.getItem('carrotAch') || '[]'); } catch { return []; } })());
 let achT = 0;
@@ -2396,6 +2396,7 @@ function achFromLabel(label) {
   else if (label === 'CAR SURFER') unlock('surf');
   else if (label === 'TRAIN SURFER') unlock('train');
   else if (label === 'COMMUTER') unlock('commuter');
+  else if (label.startsWith('BALLOON HOP')) { const m = label.match(/x(\d+)/); if (m && +m[1] >= 3) unlock('balloon'); }
   else if (label === 'CLOSE STRIKE') unlock('storm');
   else if (label.startsWith('UMBRELLA')) unlock('umbrella');
   else { const m = label.match(/^SKIP x(\d+)/); if (m && +m[1] >= 3) unlock('skip'); }
@@ -2515,7 +2516,109 @@ function sonicBoom() {
   if (FUN.slowmo) slowT = 0.35;
 }
 // mushroom trampolines and stone-skipping; true = we bounced, skip the landing/crash checks this step
+// ---- hot-air balloons: they drift over the city (rising over tall towers), you bounce off the tops.
+// Positions come from a clock started at Date.now(), so every player sees them in about the same place.
+const BAL = (() => {
+  const r = seeded(4242), list = [], N = 10, X0 = -1300, X1 = 1400, Z0 = -2600, Z1 = 1100;
+  const PAL = [[0xe8402c, 0xf6c445], [0x2a6fdb, 0xf4f1ea], [0x7b3fb5, 0x56c7c2], [0x1f9e5a, 0xf2e35c], [0xf07b1d, 0x2b2b3a],
+               [0xd8336f, 0xfff4e0], [0x2bb3e6, 0xe8402c], [0xf2c230, 0x3a5fcd], [0x9b2335, 0xe9d8a6], [0x37b34a, 0xf07b1d]];
+  // teardrop envelope (radius 1 at its widest), throat at y -1.05, crown at 1.2
+  const prof = [[0.2, -1.05], [0.45, -0.82], [0.78, -0.42], [0.96, 0], [1.0, 0.38], [0.9, 0.74], [0.64, 1.0], [0.3, 1.16], [0.001, 1.2]].map(([x, y]) => new THREE.Vector2(x, y));
+  const envG = new THREE.LatheGeometry(prof, 28);
+  const B = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  const rope = (x, z) => new THREE.CylinderGeometry(0.04, 0.04, 4.6, 4).translate(x, -13.8, z);
+  const basketG = mergeGeometries([B(2.2, 1.4, 2.2, 0, -16.8, 0), B(2.4, 0.2, 2.4, 0, -16.05, 0), rope(-1, -1), rope(1, -1), rope(-1, 1), rope(1, 1), B(0.7, 0.5, 0.7, 0, -11.9, 0)]);
+  const basketM = new THREE.MeshLambertMaterial({ color: 0x8a6440 });
+  const flameM = new THREE.MeshBasicMaterial({ color: hdr(0xffa040, 3), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+  const flameG = new THREE.ConeGeometry(0.45, 3, 8).translate(0, -10.4, 0);
+  for (let i = 0; i < N; i++) {
+    const [c1, c2] = PAL[i % PAL.length], R = 10 + r() * 3;
+    const tex = canvasTex(512, 64, (g, W, H) => {
+      for (let k = 0; k < 14; k++) { g.fillStyle = '#' + new THREE.Color(k % 2 ? c2 : c1).getHexString(); g.fillRect(k * W / 14, 0, W / 14 + 1, H); }
+      g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(0, H * 0.3, W, H * 0.05);              // a pale band below the equator
+      g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 0, W, H * 0.12);                          // the skirt
+    });
+    const env = new THREE.Mesh(envG, new THREE.MeshLambertMaterial({ map: tex }));
+    env.scale.setScalar(R); env.castShadow = true;
+    const basket = new THREE.Mesh(basketG, basketM); basket.castShadow = true;
+    const flame = new THREE.Mesh(flameG, flameM); flame.visible = false;
+    const grp = new THREE.Group(); grp.add(env, basket, flame); scene.add(grp);
+    basket.scale.setScalar(R / 11); flame.scale.setScalar(R / 11);
+    const a = r() * PI * 2, v = 2.5 + r() * 2;
+    list.push({ grp, env, flame, R, bx: X0 + r() * (X1 - X0), bz: Z0 + r() * (Z1 - Z0), vx: Math.cos(a) * v, vz: Math.sin(a) * v,
+      base: 150 + r() * 80, ph: r() * 6, pos: new V3(), y: 0, roof: 0, roofT: r() * 0.3, burn: 0, burnT: 4 + r() * 10, sq: 0, sv: 0, cd: 0 });
+  }
+  return { list, X0, X1, Z0, Z1, t: Date.now() / 1000, chain: 0, last: -1, chainT: 99 };
+})();
+const wrapTo = (v, a, b) => a + ((((v - a) % (b - a)) + (b - a)) % (b - a));
+// one physics step: drift, climb over towers, burner puffs, squish springs
+function stepBalloons(dt) {
+  BAL.t += dt; BAL.chainT += dt;
+  for (const b of BAL.list) {
+    const x = wrapTo(b.bx + b.vx * BAL.t, BAL.X0, BAL.X1), z = wrapTo(b.bz + b.vz * BAL.t, BAL.Z0, BAL.Z1);
+    if ((b.roofT -= dt) <= 0) {
+      b.roofT = 0.3; let h = 0;
+      for (const o of boxesNear(x, z, b.R)) if (o.max.y > h && o.min.x < x + b.R && o.max.x > x - b.R && o.min.z < z + b.R && o.max.z > z - b.R) h = o.max.y;
+      b.roof = h;
+    }
+    const want = Math.max(b.base + Math.sin(BAL.t * 0.07 + b.ph) * 14, b.roof + b.R * 1.75 + 22);
+    if (!b.y || Math.abs(x - b.pos.x) > 50 || Math.abs(z - b.pos.z) > 50) b.y = want;   // first step, or wrapped round the map
+    b.y += clamp(want - b.y, -2 * dt, 5 * dt);
+    b.pos.set(x, b.y, z);
+    if ((b.burnT -= dt) <= 0) { b.burnT = 7 + Math.random() * 10; b.burn = 1.4; }
+    if (want - b.y > 3) b.burn = Math.max(b.burn, 0.3);                                        // climbing over a tower: burner on
+    b.burn = Math.max(0, b.burn - dt);
+    b.sv += (-b.sq * 60 - b.sv * 5) * dt; b.sq += b.sv * dt;
+    b.cd = Math.max(0, b.cd - dt);
+  }
+}
+// in flight: the top of an envelope is a trampoline, the sides and the basket push you off
+function balloonBounce() {
+  for (let i = 0; i < BAL.list.length; i++) {
+    const b = BAL.list[i], R = b.R, dx = P.pos.x - b.pos.x, dz = P.pos.z - b.pos.z;
+    if (dx * dx + dz * dz > (R + 2) ** 2 || P.pos.y > b.pos.y + R * 1.3 + 1.5 || P.pos.y < b.pos.y - R * 1.05 - 8) continue;
+    const dy = P.pos.y - b.pos.y - 0.1 * R, ry = 1.12 * R, d = Math.sqrt((dx / R) ** 2 + (dy / ry) ** 2 + (dz / R) ** 2), lim = 1 + 0.9 / R;
+    if (d < lim) {
+      const n = _tmp.set(dx / (R * R), dy / (ry * ry), dz / (R * R)).normalize(), vn = P.vel.dot(n);
+      P.pos.addScaledVector(n, (lim - d) * R);
+      if (dy > 0.25 * R) {                                                                       // on top: boing
+        if (vn < 0) P.vel.addScaledVector(n, -vn * 1.6);
+        P.vel.y = Math.max(P.vel.y, 26 + Math.min(20, -vn * 0.3));
+        b.sv = -3.5; if (b.cd > 0) return true; b.cd = 0.6;
+        sfx.boing(); kick(0.35); burst(_pv2.copy(P.pos), 40, 10, [0xffffff, 0xffd6e8], 0.5, 0.8, 1.6);
+        BAL.chain = BAL.chainT < 10 && BAL.last !== i ? BAL.chain + 1 : BAL.last === i && BAL.chainT < 10 ? BAL.chain : 1;
+        BAL.last = i; BAL.chainT = 0;
+        if (BAL.chain >= 2) addStyle(150 * BAL.chain, 'BALLOON HOP x' + BAL.chain, '#ff8ac8'); else addStyle(100, 'BALLOON BOUNCE', '#ff8ac8');
+      } else {                                                                                   // the side: a soft shove
+        if (vn < 0) P.vel.addScaledVector(n, -vn * 1.5);
+        b.sv = -1.5; if (b.cd <= 0 && vn < -8) { b.cd = 0.6; sfx.boing(); addStyle(30, 'BALLOON BUMP', '#ff8ac8'); }
+      }
+      return true;
+    }
+    // the basket
+    const by = P.pos.y - (b.pos.y - 16.6 * R / 11), bd = Math.hypot(dx, by, dz);
+    if (bd < 2.4) {
+      const n = _tmp.set(dx, by, dz).divideScalar(bd || 1), vn = P.vel.dot(n);
+      P.pos.addScaledVector(n, 2.4 - bd); if (vn < 0) P.vel.addScaledVector(n, -vn * 1.4);
+      if (b.cd <= 0) { b.cd = 0.6; sfx.boing(); kick(0.3); addStyle(40, 'BASKET CASE', '#ff8ac8'); }
+      return true;
+    }
+  }
+  return false;
+}
+// every frame: place them, squish, burner flame (and a roar when you're close)
+function drawBalloons(dt, t) {
+  for (const b of BAL.list) {
+    b.grp.position.copy(b.pos); b.grp.rotation.y = t * 0.03 + b.ph;
+    const k = clamp(b.sq, -0.5, 0.5); b.env.scale.set(b.R * (1 - k * 0.12), b.R * (1 + k * 0.2), b.R * (1 - k * 0.12));
+    const on = b.burn > 0; b.flame.visible = on;
+    if (on) { const f = 0.7 + Math.random() * 0.5; b.flame.scale.set(b.R / 11 * f, b.R / 11 * (0.8 + Math.random() * 0.6) * Math.min(1, b.burn * 3), b.R / 11 * f); }
+    if (on && !b.roar) { b.roar = true; const d = b.pos.distanceTo(P.pos); if (d < 140 && mode !== 'menu') sfxNoise(Math.min(1.4, b.burn), 0.18 * (1 - d / 140), 'bandpass', 260, 180); }
+    if (!on) b.roar = false;
+  }
+}
 function funBounce() {
+  if (balloonBounce()) return true;
   for (const m of mushrooms) {
     const dx = P.pos.x - m.x, dz = P.pos.z - m.z, dh = Math.hypot(dx, dz);
     if (dh > m.R + 0.6) continue;
@@ -3101,6 +3204,7 @@ function drawMap(dt) {
   g.fillStyle = '#f2c230'; for (const c of SPEEDCAMS.list) g.fillRect(X(c.px) - 1.5, Y(c.pz) - 1.5, 3, 3);
   g.strokeStyle = 'rgba(225,220,210,.5)'; g.lineWidth = 2.5; g.beginPath(); g.roundRect?.(X(TRAIN.X0), Y(TRAIN.Z0), (TRAIN.X1 - TRAIN.X0) * S, (TRAIN.Z1 - TRAIN.Z0) * S, TRAIN.R * S); g.stroke();
   g.fillStyle = '#ff8a2a'; for (let k = 0; k < TRAIN.N; k++) { g.beginPath(); g.arc(X(TRAIN.cx[k]), Y(TRAIN.cz[k]), k ? 2.2 : 3.2, 0, PI * 2); g.fill(); }
+  g.fillStyle = '#ff8ac8'; for (const b of BAL.list) { g.beginPath(); g.arc(X(b.pos.x), Y(b.pos.z), Math.max(2.5, b.R * S), 0, PI * 2); g.fill(); }
   if (FUN.hop && HOP.i >= 0) { const [hx, , hz] = ROOF.heli[HOP.i]; g.strokeStyle = '#5fe6ff'; g.lineWidth = 2.5; g.beginPath(); g.arc(X(hx), Y(hz), 6 + Math.sin(performance.now() / 150) * 1.5, 0, PI * 2); g.stroke(); }
   if (GH.C?.group.visible) { g.fillStyle = '#7fe8ff'; g.beginPath(); g.arc(X(GH.C.group.position.x), Y(GH.C.group.position.z), 3.5, 0, PI * 2); g.fill(); }
   for (const r of NET.remotes.values()) if (r.ready) {
@@ -3139,7 +3243,7 @@ function funFrame(dt, now) {
   }
   const sec = (k, fn) => { const a = performance.now(); fn(); PROF.sec[k] = (PROF.sec[k] || 0) + (performance.now() - a - (PROF.sec[k] || 0)) * 0.05; };
   sec('thermals', () => updateThermals(t));
-  sec('traffic', () => updateTraffic(dt));
+  sec('traffic', () => updateTraffic(dt)); sec('balloons', () => drawBalloons(dt, t));
   sec('motes', () => updateMotes(dt, windT)); sec('socks', () => updateSocks(windT)); sec('people', () => updatePeople(dt)); sec('pigeons', () => updatePigeons(dt, t)); updateHop(dt, t); updateSpeedCams(dt);
   CL.avMat.opacity = (0.35 + 0.65 * CITY.night) * ((t % 1.6) < 0.5 ? 1 : 0.08);
   // clouds drift; flying through one = cloud punch + white-out
@@ -3585,7 +3689,7 @@ let lastInput = { pitch: 0, roll: 0, yaw: 0, brake: false };
 function physicsStep(dt) {
   const inp = readInput(dt); lastInput = inp;
   P.prevPos.copy(P.pos); P.prevVel.copy(P.vel);
-  stepTrain(dt);
+  stepTrain(dt); stepBalloons(dt);
 
   if (!finished && (mode === 'fly' || mode === 'crash' || mode === 'ground' || mode === 'slide')) raceTime += dt;
 
@@ -3972,7 +4076,7 @@ requestAnimationFrame(frame);
 
 // debugging / tuning hook
 window.__game = { P, PHYS, rings, stepFlight, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
-                  hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
+                  hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>
 </html>

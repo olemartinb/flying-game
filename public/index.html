@@ -387,7 +387,7 @@ const STAT1 = { thrust: 1, drag: 1, lift: 1, roll: 1, pitch: 1, regen: 1, tough:
 
 // ===================== SETTINGS (all live-tunable from the T menu, saved in localStorage) =====================
 const GFX = { tod: 0, bloom: true, bloomStrength: 0.55, bloomThreshold: 0.92, shadows: true, quality: 1, fovBase: 64, fovSpeed: 0.38,
-              camDist: 1, shake: 1, streaks: true, trails: true, clouds: true, minimap: true, vignette: true, autoRes: true, rain: false, traffic: true, people: true, pigeons: true, filmic: true, gyro: true };
+              camDist: 1, shake: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.25 : 1, streaks: true, trails: true, clouds: true, minimap: true, vignette: true, autoRes: true, rain: false, traffic: true, people: true, pigeons: true, filmic: true, gyro: true };
 const AUD = { master: 0.8, wind: 1, sfx: 1, music: 0.35 };
 const FUN = { slowmo: true, ghost: true, thermal: 26, sling: 30, bounce: 1.05, groundEffect: 6, turbulence: 1, draft: 1, wind: 5, windDir: 270, gusts: 1, canyonWind: 1, hop: true, fireworks: true, timeScale: 1, pauseInMenu: true, bots: 2, botSkill: 0.6, aimAssist: true };
 const LAKE = { x: 230, z: -250, r: 125 };
@@ -5384,11 +5384,11 @@ function updateCamera(dt) {
   }
   camera.up.copy(_up); camera.lookAt(_look);
   const s = (1 - P.lift) * smooth(3, 15, P.speed) * 0.25 * (onFoot ? 0 : 1) + (P.boosting ? 0.05 : 0)
-          + smooth(70, 130, P.speed) * 0.06 + (mode === 'slide' ? smooth(5, 40, GND.speed) * 0.06 : 0) + camKick * 0.5;
+          + smooth(70, 130, P.speed) * 0.06 + (mode === 'slide' ? smooth(5, 40, GND.speed) * 0.06 : 0) + camKick * 0.5 * Math.min(1, GFX.shake);
   camKick *= Math.exp(-3 * dt);
   shake += (s * GFX.shake - shake) * damp(8, dt);
   if (shake > 0.002 && mode !== 'countdown') camera.position.add(_tmp.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(shake));
-  let fov = GFX.fovBase + clamp(P.speed - 25, 0, 100) * GFX.fovSpeed + camKick * 18;
+  let fov = GFX.fovBase + clamp(P.speed - 25, 0, 100) * GFX.fovSpeed + camKick * 18 * Math.min(1, GFX.shake);   // the shake setting tames hits and blasts too
   if (camera.aspect < 1) fov = Math.min(100, 2 * Math.atan(Math.tan(fov * PI / 360) * 0.75 / camera.aspect) * 180 / PI);
   camera.fov += (fov - camera.fov) * damp(4, dt); camera.updateProjectionMatrix();
 }

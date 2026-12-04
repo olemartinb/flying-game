@@ -3022,6 +3022,7 @@ function assistDir(pos, dir, vel) {
   }
   if (hit) dir.lerp(_ab, 0.85).normalize();
 }
+const SPREAD = [new Q().setFromAxisAngle(new V3(0, 1, 0), 0.06), new Q().setFromAxisAngle(new V3(0, 1, 0), -0.06)], _spq = new Q();
 function firePea(pos, q, vel, mine, owner) {
   _wf.set(0, 0, -1).applyQuaternion(q); _wr.set((WPN.side = -WPN.side) * 0.55, -0.2, 0).applyQuaternion(q);
   if (mine && FUN.aimAssist && (TOUCH.on || (PAD.on && performance.now() - PAD.t < 1500))) assistDir(pos, _wf, vel);
@@ -3236,7 +3237,10 @@ function stepWeapons(dt, inp) {
   WPN.held.flr = inp.flr;
   // other players' cannons (cosmetic: their own screen decides what they hit)
   for (const r of NET.remotes.values()) {
-    if (r.fi && r.ready && r.m === 'fly') { r.facc = (r.facc || 1) + dt * WCFG.peaRate; while (r.facc >= 1) { r.facc -= 1; firePea(r.pos, r.q, r.vel, false, r.id); } }
+    if (r.fi && r.ready && r.m === 'fly') { r.facc = (r.facc || 1) + dt * WCFG.peaRate; while (r.facc >= 1) {
+      r.facc -= 1; firePea(r.pos, r.q, r.vel, false, r.id);
+      if (r.rage && (r.fn = (r.fn || 0) + 1) % 2 === 0) for (const sq of SPREAD) firePea(r.pos, _spq.copy(r.q).multiply(sq), r.vel, false, r.id);   // an enraged boss fans its fire
+    } }
     else r.facc = 1;
   }
   stepShots(dt); stepMissiles(dt);

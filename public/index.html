@@ -2414,7 +2414,7 @@ function onNet(m) {
   else if (m.t === 'kill') {
     const vn = m.id === NET.id ? myName : (NET.remotes.get(m.id)?.name || 'someone');
     if (m.id !== NET.id) feed((m.by === NET.id ? ME_TAG() : who(NET.remotes.get(m.by)?.name || 'Someone', '#5fe6ff')) + WICON(m.w) + (m.id === NET.id ? ME_TAG() : who(vn, '#5fe6ff')));
-    if (m.by === NET.id && m.id !== NET.id) { WPN.kills++; addStyle(500, 'SHOT DOWN ' + vn.toUpperCase(), '#ff5a3a'); sfx.trick(); if (WPN.kills >= 3) unlock('ace'); onKill(); }
+    if (m.by === NET.id && m.id !== NET.id) { WPN.kills++; addStyle(500, 'SHOT DOWN ' + vn.toUpperCase(), '#ff5a3a'); sfx.trick(); if (WPN.kills >= 3) unlock('ace'); onKill(); if (m.id === NEM.id) revenge(vn.toUpperCase()); }
     else if (m.id !== NET.id) showMsg(`${NET.remotes.get(m.by)?.name || 'Someone'} shot down ${vn}`, 1.8);
     const r = NET.remotes.get(m.id); if (r) { burst(r.pos, 100, 28, FIRE, 0.7, 1.3); boom(0.4 * clamp(1 - r.pos.distanceTo(P.pos) / 400, 0.05, 1)); }
   }
@@ -2579,7 +2579,7 @@ const ACH = [
   ['photo', '📷', 'Paparazzi', 'Snap a photo in photo mode (P)'],
   ['train', '🚝', 'Train Surfer', 'Land on the roof of the sky train'], ['commuter', '🎫', 'Commuter', 'Ride the sky train for a whole minute'],
   ['mindgap', '🚧', 'Mind the Gap', 'Get hit by the sky train'], ['balloon', '🎈', 'Balloon Hopper', 'Bounce across 3 hot-air balloons in a row'],
-  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
+  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
 ];
 const ACH_GOT = new Set((() => { try { return JSON.parse(LS.getItem('carrotAch') || '[]'); } catch { return []; } })());
 let achT = 0;
@@ -2740,6 +2740,34 @@ const WCFG = { peaSpeed: 340, peaRate: 11, peaHeat: 0.06, peaCool: 0.36, peaLife
   mslDmg: 55, mslSpeed: 230, mslTurn: 2.4, mslLife: 6, mslReload: 5, lockCone: 0.975, lockRange: 650, lockTime: 0.9,
   flareCd: 9, flareSafe: 20, hpRegen: 7, regenDelay: 3.5, prot: 3, botDmg: 0.6 };
 const KS = { t: 0, n: 0, streak: 0 };      // multi-kill window and kills since you last went down
+// whoever last shot you down is your nemesis: marked with a skull, and shooting them down pays a REVENGE bonus
+const NEM = { id: 0 };
+// slipstream: tuck in close behind a rival (4-35 m, right on their tail, both flying the same way) and their wake
+// tows you along, up to +9 m/s². Holding it scores when you pull out; 5 s unlocks Drafter.
+const SLIP = { t: 0, k: 0 }, _sl = new V3(), _sl2 = new V3();
+function slipstream(dt) {
+  let best = 0;
+  const sp = P.vel.length();
+  if (sp > 25) {
+    _sl.copy(P.vel).divideScalar(sp);
+    for (const r of NET.remotes.values()) {
+      if (!r.ready || r.m !== 'fly' || r.dead) continue;
+      _sl2.copy(r.pos).sub(P.pos); const d = _sl2.length(); if (d < 4 || d > 35) continue;
+      const ahead = _sl2.dot(_sl) / d; if (ahead < 0.95) continue;                     // right in front of you
+      const rv = r.vel.length(); if (rv < 20 || r.vel.dot(_sl) / rv < 0.85) continue;    // and flying your way
+      best = Math.max(best, (1 - d / 35) * 0.6 + (ahead - 0.95) * 8);
+    }
+  }
+  SLIP.k = Math.min(1, best);
+  if (best > 0) {
+    P.vel.addScaledVector(_sl, 9 * Math.min(1, best + 0.3) * dt);
+    if ((SLIP.t += dt) >= 5 && SLIP.t - dt < 5) unlock('draft');
+  } else if (SLIP.t > 0) {
+    if (SLIP.t > 1.5) addStyle(Math.round(SLIP.t * 60), 'SLIPSTREAM ' + SLIP.t.toFixed(1) + ' s', '#9fe8ff');
+    SLIP.t = 0;
+  }
+}
+function revenge(nm) { NEM.id = 0; addStyle(600, 'REVENGE ON ' + nm, '#ff4a6a'); unlock('revenge'); }
 function onKill() {
   KS.n = KS.t > 0 ? KS.n + 1 : 1; KS.t = 4; KS.streak++;
   if (KS.n === 2) addStyle(300, 'DOUBLE KILL', '#ff8a3a'); else if (KS.n === 3) addStyle(600, 'TRIPLE KILL', '#ff6a2a'); else if (KS.n >= 4) addStyle(1000, 'SALAD SPINNER', '#ff3a3a');
@@ -2801,6 +2829,7 @@ function takeHit(by, w) {
     if (r?.bot) { r.k++; for (const b of BOTS.list) b.ai.cool = 5; }
     showMsg(`SHOT DOWN by ${r ? r.name : 'a rival'}!${r?.bot ? '\n“' + QUIPS[(Math.random() * QUIPS.length) | 0] + '”' : ''}`, 2.8); burst(P.pos, 120, 30, FIRE, 0.7, 1.4); boom(0.9);
     feed(who(r ? r.name : 'a rival', r?.bot ? '#ffa040' : '#5fe6ff') + WICON(w) + ME_TAG()); WPN.byShot = true;
+    if (r) { NEM.id = r.id; popup('☠ NEMESIS: ' + r.name.replace(/^(🤖|★ ACE) /, '').toUpperCase(), '#ff4a6a'); }
   }
 }
 function resetCombat() { WPN.hp = 100; WPN.prot = WCFG.prot; WPN.heat = 0; WPN.over = false; WPN.warn = 0; WPN.flash = 0; WPN.hurtT = 9; PWR.storm = PWR.shield = 0; }
@@ -2989,12 +3018,12 @@ function drawWeapons(dt) {
   if (WPN.crossT > 0 && (WPN.crossT -= dt) <= 0) $('cross').classList.remove('hit');
   WPN.flash *= Math.exp(-2.5 * dt);
   const low = WPN.hp < 35 && mode !== 'crash' ? (0.25 + 0.15 * Math.sin(performance.now() / 160)) : 0;
-  $('hurt').style.opacity = Math.min(1, WPN.flash + low).toFixed(3);
+  hSty('hurt', 'opacity', Math.min(1, WPN.flash + low).toFixed(2));
   // incoming missile: flashing warning and a fast beep
   const w = WPN.warn > 0 && mode === 'fly';
   WPN.lockedT = Math.max(0, WPN.lockedT - dt);
-  $('lwarn').style.display = WPN.lockedT > 0 && !w && mode === 'fly' && (performance.now() % 600 < 420) ? 'block' : 'none';
-  $('mwarn').style.display = w && (performance.now() % 400 < 260) ? 'block' : 'none';
+  hSty('lwarn', 'display', WPN.lockedT > 0 && !w && mode === 'fly' && (performance.now() % 600 < 420) ? 'block' : 'none');
+  hSty('mwarn', 'display', w && (performance.now() % 400 < 260) ? 'block' : 'none');
   if (w && (WPN.warnBeep -= dt) <= 0) { WPN.warnBeep = 0.16; sfxTone('square', 1760, 1760, 0.06, 0.035); }
   // lock box on the target
   const lk = $('lockmk'), r = WPN.lock ? NET.remotes.get(WPN.lock) : null;
@@ -3009,9 +3038,10 @@ function drawWeapons(dt) {
     } else lk.style.display = 'none';
   } else lk.style.display = 'none';
   // gauges
-  $('hpb').style.width = WPN.hp.toFixed(0) + '%';
-  $('hprow').style.display = NET.remotes.size || WPN.hp < 100 ? '' : 'none';
-  const hb = $('heat'); hb.style.width = (Math.max(0.02, 1 - WPN.heat) * 100).toFixed(0) + '%'; hb.classList.toggle('over', WPN.over); hb.classList.toggle('storm', PWR.storm > 0);
+  hSty('hpb', 'width', WPN.hp.toFixed(0) + '%');
+  hSty('hprow', 'display', NET.remotes.size || WPN.hp < 100 ? '' : 'none');
+  hSty('heat', 'width', (Math.max(0.02, 1 - WPN.heat) * 100).toFixed(0) + '%');
+  const hb = hel('heat'); if (hb._o !== WPN.over || hb._st !== PWR.storm > 0) { hb._o = WPN.over; hb._st = PWR.storm > 0; hb.classList.toggle('over', WPN.over); hb.classList.toggle('storm', PWR.storm > 0); }
   const wst = `${WPN.over ? 'OVERHEATED' : PWR.storm > 0 ? '⛈ PEA STORM ' + Math.ceil(PWR.storm) + 's' : 'PEA CANNON'} · 🌶 ${WPN.msl} · 🍿 ${WPN.flareT > 0 ? Math.ceil(WPN.flareT) + 's' : 'READY'}${PWR.shield > 0 ? ' · 🛡 ' + Math.ceil(PWR.shield) + 's' : ''}`;
   if (wst !== WPN.wstS) { WPN.wstS = wst; $('wst').textContent = wst; }          // touch the DOM only when it changes
   if (TOUCH.on) {
@@ -3078,10 +3108,17 @@ function drawIndicators(dt) {
     g.globalAlpha = 1;
     for (let i = DN.length - 1; i >= 0; i--) if (DN[i].t <= 0) DN.splice(i, 1);
   }
+  if (SLIP.t > 0.25 && mode === 'fly') {
+    const a = 0.55 + 0.45 * Math.sin(performance.now() / 90);
+    g.font = 'bold 13px system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.7)';
+    g.globalAlpha = a; g.strokeText('💨 SLIPSTREAM ' + SLIP.t.toFixed(1) + 's', cx, cy + R + 22); g.fillStyle = '#9fe8ff'; g.fillText('💨 SLIPSTREAM ' + SLIP.t.toFixed(1) + 's', cx, cy + R + 22);
+    g.globalAlpha = 1; IND.dirty = true;
+  }
   const items = [], me = meId();
   for (const r of NET.remotes.values()) {
     if (!r.ready || r.dead || r.m === 'crash') continue;
-    const d2 = r.pos.distanceToSquared(P.pos); if (d2 < 1800 * 1800) items.push({ d2, p: r.pos, col: r.bot ? '#ffa040' : '#5fe6ff', lk: r.id === WPN.lock });
+    const d2 = r.pos.distanceToSquared(P.pos), nem = r.id === NEM.id;
+    if (d2 < 1800 * 1800 || nem) items.push({ d2: nem ? Math.min(d2, 1) : d2, dist: Math.sqrt(d2), p: r.pos, col: nem ? '#ff4a6a' : r.bot ? '#ffa040' : '#5fe6ff', lk: r.id === WPN.lock, nem });
   }
   for (const m of WPN.missiles) if (m.to && m.to === me) items.push({ d2: 0, p: m.p, col: '#ff3a2a', msl: true });
   for (const L of LOOT.items) if (L.on) { const d2 = L.pos.distanceToSquared(P.pos); if (d2 < 1800 * 1800) items.push({ d2, p: L.pos, col: LOOT_KIND[L.kind].css }); }
@@ -3091,7 +3128,10 @@ function drawIndicators(dt) {
   g.font = '600 11px system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.75)';
   for (const it of items.slice(0, 8)) {
     _proj.copy(it.p).project(camera);
-    if (_proj.z < 1 && Math.abs(_proj.x) < 0.96 && Math.abs(_proj.y) < 0.96) continue;          // on screen: its name tag does the job
+    if (_proj.z < 1 && Math.abs(_proj.x) < 0.96 && Math.abs(_proj.y) < 0.96) {                   // on screen: its name tag does the job
+      if (it.nem) { const x = (_proj.x + 1) / 2 * W, y = (1 - _proj.y) / 2 * H - 44; g.font = '18px system-ui, sans-serif'; g.strokeText('☠', x, y); g.fillStyle = '#ff4a6a'; g.fillText('☠', x, y); g.font = '600 11px system-ui, sans-serif'; IND.dirty = true; }
+      continue;
+    }
     const a = scrAng(camSpace(it.p)), dx = Math.cos(a), dy = Math.sin(a);
     const t = Math.min((cx - M) / Math.max(1e-4, Math.abs(dx)), (cy - M) / Math.max(1e-4, Math.abs(dy)));
     let x = cx + dx * t, y = cy + dy * t;
@@ -3105,7 +3145,7 @@ function drawIndicators(dt) {
     g.stroke(); g.fill();
     if (it.lk) { g.strokeStyle = '#ffe04a'; g.lineWidth = 2; g.stroke(); g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = 3; }
     g.restore();
-    if (!it.msl) { const tx = x - dx * 24, ty = y - dy * 20 + 4, lbl = Math.round(Math.sqrt(it.d2)) + 'm'; g.strokeText(lbl, tx, ty); g.fillStyle = '#fff'; g.fillText(lbl, tx, ty); }
+    if (!it.msl) { const tx = x - dx * 24, ty = y - dy * 20 + 4, lbl = (it.nem ? '☠ ' : '') + Math.round(it.dist ?? Math.sqrt(it.d2)) + 'm'; g.strokeText(lbl, tx, ty); g.fillStyle = '#fff'; g.fillText(lbl, tx, ty); }
     IND.dirty = true;
   }
 }
@@ -3270,6 +3310,7 @@ function botDown(b, byMe, kind) {
   if (byMe) {
     WPN.kills++; addStyle(b.ace ? 1500 : 400, (b.ace ? 'ACE DOWN: ' : 'SHOT DOWN ') + nm.replace('★ ACE ', ''), b.ace ? '#ffd24a' : '#ff5a3a'); sfx.trick();
     if (WPN.kills >= 3) unlock('ace'); if (b.ace) unlock('acebot'); onKill();
+    if (b.id === NEM.id) revenge(nm.replace('★ ACE ', ''));
     if (b.ace || Math.random() < 0.5) dropLoot(b.pos, lootKind());
   }
   else if (mode === 'fly' && b.pos.distanceTo(P.pos) < 600) addStyle(200, 'OUTFLEW ' + nm, '#ffb04a');
@@ -4667,7 +4708,7 @@ function physicsStep(dt) {
     launchT = Math.max(0, launchT - dt);
     windT += dt; P.wind = windAt(P.pos, windT, P.wind || new V3());
     stepFlight(P, barrelRoll(inp, dt), dt);
-    funFly(dt, inp);
+    funFly(dt, inp); slipstream(dt);
     if (!finished) {
       const g = rings[nextRing];
       if (g && passedRing(g, P.prevPos, P.pos)) {
@@ -4925,41 +4966,45 @@ function updatePlayerList() {
   $('players').innerHTML = (BOTS.on ? `<div>🤖 Wave ${BOTS.wave} · ${up}/${BOTS.list.length} up${BOTS.best ? ' · best ' + BOTS.best : ''}</div>` : '') + rows.map(r => `<div class="${r.me ? 'me' : ''}">${dot(r.color)} ${(CHARS[r.ch] || CHARS.carrot).emoji} ${esc(r.name)}${r.bot ? ` · ${Math.round(r.hp)}%` : ` · ring ${Math.min(r.ring, rings.length)}/${rings.length}`}${r.best ? ' · best ' + fmt(r.best) : ''}${r.sc ? ' · ★' + r.sc : ''}${r.k ? ' · ✈' + r.k : ''}</div>`).join('');
   $('net').textContent = NET.id ? `${humans() + 1} online · G = race everyone` : (active ? NET.status : '');
 }
+// HUD writes go through a cache, so the DOM (and the style recalc behind it) is touched only when a value really
+// changes. Only for elements written nowhere else.
+const _hel = {};
+const hel = id => _hel[id] || (_hel[id] = $(id));
+function hTxt(id, s) { const e = hel(id); if (e._t !== s) { e._t = s; e.textContent = s; } }
+function hSty(id, k, v) { const e = hel(id), c = e._s || (e._s = {}); if (c[k] !== v) { c[k] = v; e.style[k] = v; } }
 function updateHUD(dt) {
-  $('time').textContent = fmt(raceTime);
-  $('rings').textContent = `Ring ${Math.min(nextRing, rings.length)} / ${rings.length}`;
-  $('best').textContent = [bestTime ? `Best ${fmt(bestTime)}` : '', TOPS.best ? `Top ${TOPS.best} km/h` : ''].filter(Boolean).join(' · ');
-  $('spd').textContent = Math.round(P.speed * 3.6);
-  $('alt').textContent = Math.round(P.pos.y);
-  $('gl').textContent = P.gload.toFixed(1);
-  $('thr').style.width = (P.throttle * 100).toFixed(0) + '%';
-  $('bst').style.width = (P.boost * 100).toFixed(0) + '%';
+  hTxt('time', fmt(raceTime));
+  hTxt('rings', `Ring ${Math.min(nextRing, rings.length)} / ${rings.length}`);
+  hTxt('best', [bestTime ? `Best ${fmt(bestTime)}` : '', TOPS.best ? `Top ${TOPS.best} km/h` : ''].filter(Boolean).join(' · '));
+  hTxt('spd', String(Math.round(P.speed * 3.6)));
+  hTxt('alt', String(Math.round(P.pos.y)));
+  hTxt('gl', P.gload.toFixed(1));
+  hSty('thr', 'width', (P.throttle * 100).toFixed(0) + '%');
+  hSty('bst', 'width', (P.boost * 100).toFixed(0) + '%');
   const stalled = mode === 'fly' && (P.lift < 0.35 || (P.stalled && launchT <= 0));
-  $('stall').style.display = stalled && (performance.now() % 500 < 300) ? 'block' : 'none';
+  hSty('stall', 'display', stalled && (performance.now() % 500 < 300) ? 'block' : 'none');
   if (msgT < 9000) { msgT -= dt; if (msgT <= 0) $('msg').textContent = ''; }
   if ((listT -= dt) <= 0) { listT = 0.25; updatePlayerList(); }
-  const g = rings[nextRing], mk = $('marker'), md = $('mdist');
+  const g = rings[nextRing];
   if (g && mode !== 'menu') {
     _proj.copy(g.pos).project(camera);
     let x = _proj.x, y = _proj.y;
     if (_proj.z > 1) { x = -x; y = -y; const m = Math.max(Math.abs(x), Math.abs(y)) || 1; x /= m; y /= m; }
     x = clamp(x, -0.94, 0.94); y = clamp(y, -0.9, 0.9);
-    const sx = (x + 1) / 2 * innerWidth, sy = (1 - y) / 2 * innerHeight;
-    mk.style.display = md.style.display = 'block';
-    mk.style.left = md.style.left = sx + 'px'; mk.style.top = md.style.top = sy + 'px';
-    md.textContent = Math.round(g.pos.distanceTo(P.pos)) + ' m';
-  } else mk.style.display = md.style.display = 'none';
+    const sx = Math.round((x + 1) / 2 * innerWidth) + 'px', sy = Math.round((1 - y) / 2 * innerHeight) + 'px';
+    for (const id of ['marker', 'mdist']) { hSty(id, 'display', 'block'); hSty(id, 'left', sx); hSty(id, 'top', sy); }
+    hTxt('mdist', Math.round(g.pos.distanceTo(P.pos)) + ' m');
+  } else { hSty('marker', 'display', 'none'); hSty('mdist', 'display', 'none'); }
   {
-    const hk = $('hopmk'), hd = $('hopd');
     if (FUN.hop && HOP.i >= 0 && mode !== 'menu') {
       const [x, y, z] = ROOF.heli[HOP.i]; _proj.set(x, y + 2, z); const dist = _proj.distanceTo(P.pos); _proj.project(camera);
       let px = _proj.x, py = _proj.y;
       if (_proj.z > 1) { px = -px; py = -py; const m = Math.max(Math.abs(px), Math.abs(py)) || 1; px /= m; py /= m; }
       px = clamp(px, -0.94, 0.94); py = clamp(py, -0.9, 0.9);
-      hk.style.display = hd.style.display = dist > 20 ? 'block' : 'none';
-      hk.style.left = hd.style.left = (px + 1) / 2 * innerWidth + 'px'; hk.style.top = hd.style.top = (1 - py) / 2 * innerHeight + 'px';
-      hd.textContent = 'HOP ' + Math.round(dist) + ' m' + (HOP.chain > 0 && HOP.t - HOP.last < 45 ? '  ·  ' + Math.ceil(45 - (HOP.t - HOP.last)) + ' s' : '');
-    } else hk.style.display = hd.style.display = 'none';
+      const sx = Math.round((px + 1) / 2 * innerWidth) + 'px', sy = Math.round((1 - py) / 2 * innerHeight) + 'px';
+      for (const id of ['hopmk', 'hopd']) { hSty(id, 'display', dist > 20 ? 'block' : 'none'); hSty(id, 'left', sx); hSty(id, 'top', sy); }
+      hTxt('hopd', 'HOP ' + Math.round(dist) + ' m' + (HOP.chain > 0 && HOP.t - HOP.last < 45 ? '  ·  ' + Math.ceil(45 - (HOP.t - HOP.last)) + ' s' : ''));
+    } else { hSty('hopmk', 'display', 'none'); hSty('hopd', 'display', 'none'); }
   }
   if (audio) {
     const t = audio.ctx.currentTime;
@@ -5050,7 +5095,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

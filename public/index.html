@@ -169,7 +169,7 @@
   <div id="cross"></div>
   <div id="stall">STALL</div>
   <div id="lwarn">LOCK WARNING</div>
-  <div id="mwarn">⚠ MISSILE ⚠<br><small>X / 🍿 popcorn flares, or out-turn it</small></div>
+  <div id="mwarn">⚠ MISSILE ⚠<br><small>X / 🍿 popcorn flares, out-turn it, or barrel-roll at the last second</small></div>
   <div id="lockmk"><span></span></div><div id="lbp"></div>
   <div id="msg"></div>
   <div id="feed"></div>
@@ -2587,7 +2587,7 @@ const ACH = [
   ['photo', '📷', 'Paparazzi', 'Snap a photo in photo mode (P)'],
   ['train', '🚝', 'Train Surfer', 'Land on the roof of the sky train'], ['commuter', '🎫', 'Commuter', 'Ride the sky train for a whole minute'],
   ['mindgap', '🚧', 'Mind the Gap', 'Get hit by the sky train'], ['balloon', '🎈', 'Balloon Hopper', 'Bounce across 3 hot-air balloons in a row'],
-  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['golden', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
+  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['dodge', '🌀', 'Rolled With It', 'Barrel-roll out of a chili missile'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['golden', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
 ];
 const ACH_GOT = new Set((() => { try { return JSON.parse(LS.getItem('carrotAch') || '[]'); } catch { return []; } })());
 let achT = 0;
@@ -2843,6 +2843,7 @@ function takeHit(by, w) {
     if (r?.bot) { r.k++; for (const b of BOTS.list) b.ai.cool = 5; }
     showMsg(`SHOT DOWN by ${r ? r.name : 'a rival'}!${r?.bot ? '\n“' + QUIPS[(Math.random() * QUIPS.length) | 0] + '”' : ''}`, 2.8); burst(P.pos, 120, 30, FIRE, 0.7, 1.4); boom(0.9);
     feed(who(r ? r.name : 'a rival', r?.bot ? '#ffa040' : '#5fe6ff') + WICON(w) + ME_TAG()); WPN.byShot = true;
+    if (r) { KCAM.id = r.id; KCAM.t = 2.4; }
     if (r) { NEM.id = r.id; popup('☠ NEMESIS: ' + r.name.replace(/^(🤖|★ ACE) /, '').toUpperCase(), '#ff4a6a'); }
   }
 }
@@ -2915,6 +2916,11 @@ function explodeMissile(m, hitId) {
   if (!m.mine && m.to === meId() && !hitId && mode === 'fly') { addStyle(200, m.decoy ? 'POPCORNED IT' : 'MISSILE DODGED', '#9fe8ff'); unlock('dodge'); }
   m.mesh.visible = false;
 }
+// barrel-roll dodge: a chili that gets within 70 m in the first 0.4 s of a roll loses you and pops off to one side
+function dodgeMsl(m) {
+  _mt.set(BR.dir * 24, -8, 6).applyQuaternion(P.q); m.decoy = P.pos.clone().add(_mt);
+  addStyle(350, 'MISSILE DODGED', '#5fe6ff'); sfx.near(); unlock('dodge');
+}
 function stepMissiles(dt) {
   const L = WPN.missiles;
   for (let i = L.length - 1; i >= 0; i--) {
@@ -2923,6 +2929,7 @@ function stepMissiles(dt) {
     _md.copy(m.v).normalize();
     const tp = m.life < WCFG.mslLife - 0.25 ? mslTarget(m) : null;     // the motor burns straight for a moment first
     let hit = false, hitId = 0;                                         // ids can be negative (bots, me offline): 0 = nobody
+    if (tp && BR.t > 1.0 && mode === 'fly' && m.to === meId() && !m.mine && !m.decoy && tp.distanceTo(m.p) < 70 && _mt.copy(tp).sub(m.p).dot(m.v) > 0) dodgeMsl(m);
     if (tp) {
       const dist = tp.distanceTo(m.p);
       if (dist < 5) { hit = true; hitId = m.decoy ? 0 : m.to; }
@@ -4987,12 +4994,27 @@ const camQ = new Q();
 const CAMS = [new V3(0, 2.2, 8.5), new V3(0, 1.5, 5.5), new V3(0, 6, 22)];
 const renderPos = new V3(), _cp = new V3(), _look = new V3(), _up = new V3();
 let shake = 0;
+const KCAM = { id: 0, t: 0 };
+function killCam(dt) {
+  const k = KCAM.t > 0 ? NET.remotes.get(KCAM.id) : null;
+  if (!k || k.ready === false || k.m === 'menu') { KCAM.t = 0; return false; }
+  KCAM.t -= dt;
+  _tmp.copy(k.pos).sub(renderPos); const d = Math.max(1, _tmp.length()); _tmp.divideScalar(d);
+  _cp.copy(renderPos).addScaledVector(_tmp, -16); _cp.y += 6;
+  camera.position.lerp(_cp, damp(4, dt));
+  camera.up.set(0, 1, 0); camera.lookAt(k.pos);
+  camera.fov += (clamp(2 * Math.atan(22 / (d + 16)) * 180 / PI, 9, GFX.fovBase) - camera.fov) * damp(3, dt); camera.updateProjectionMatrix();
+  return true;
+}
 function updateCamera(dt) {
   if (PHOTO.on) { photoCam(); return; }
+  if (mode !== 'crash') KCAM.t = 0;
+  if (mode === 'crash' && killCam(dt)) return;
   if (mode === 'crash') {
     _cp.copy(renderPos).add(_tmp.set(0, 7, 16).applyQuaternion(_qFlat()));
     camera.position.lerp(_cp, damp(3, dt));
     camera.up.set(0, 1, 0); camera.lookAt(renderPos);
+    if (Math.abs(camera.fov - GFX.fovBase) > 0.05) { camera.fov += (GFX.fovBase - camera.fov) * damp(3, dt); camera.updateProjectionMatrix(); }   // out of the kill-cam zoom
     return;
   }
   const onFoot = mode === 'ground' || mode === 'slide';
@@ -5164,12 +5186,13 @@ function frame(now) {
   me.group.position.copy(renderPos); me.group.position.y += SW.bob;
   me.group.quaternion.copy(P.q).multiply(_qSway);
   drawLimbs(me); drawShield(dt, me.group.position);
+  const tz = Math.min(1, Math.tan(camera.fov * PI / 360) / Math.tan(GFX.fovBase * PI / 360));   // tags keep their size through the kill-cam zoom
   for (const r of NET.remotes.values()) {
     r.C.group.visible = r.tag.visible = r.ready;
     if (!r.ready) continue;
     r.C.group.position.copy(r.pos); r.C.group.quaternion.copy(r.q);
     if (!charLod(r.C, r.pos)) drawLimbs(r.C);
-    r.tag.position.copy(r.pos).y += 1.6;
+    r.tag.position.copy(r.pos).y += 1.6; r.tag.scale.set(0.16 * tz, 0.04 * tz, 1);
     if (r.m === 'slide' && Math.random() < dt * 20) dustBurst(r.pos, 1, 10);
   }
   updateCamera(dt); cullDetail(camera.position);
@@ -5204,7 +5227,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, TOUCH, PAD, MODS, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, TOUCH, PAD, MODS, KCAM, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

@@ -7,7 +7,6 @@ export default defineConfig({
 		name: "carrot-flight",
 		compatibilityDate: "2026-09-25",   // the newest date the pinned local runtime supports
 		entrypoint: "./src/worker.ts",
-		// no custom domain yet, so carrot-flight.<subdomain>.workers.dev is the one URL; previews stay off
 		workersDev: false,                // dev URLs off: flying.olemart.in is the only URL
 		domains: ["flying.olemart.in"],
 		previewUrls: false,

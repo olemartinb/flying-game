@@ -1329,7 +1329,7 @@ const slings = [];
 }
 
 // ---- golden carrots: boost refill + style points, respawn after a while
-const pickups = [];
+const pickups = [], PK = { im: null, zero: new THREE.Matrix4().makeScale(0, 0, 0) };
 {
   const geo = new THREE.ConeGeometry(0.55, 2.1, 10).rotateX(PI), mat = new THREE.MeshBasicMaterial({ color: hdr(0xffc23a, 2.2) });
   const leafM = new THREE.MeshBasicMaterial({ color: hdr(0x7cff5a, 1.4) }), leafG = new THREE.ConeGeometry(0.35, 0.8, 5);
@@ -1345,11 +1345,15 @@ const pickups = [];
   for (const p of spots) {
     if (p.y < 1.6) p.y = 1.6;
     if (hitsWorld(p, 2.5)) continue;
-    const g = new THREE.Group(); g.position.copy(p); scene.add(g);
-    const body = new THREE.Mesh(geo, mat); g.add(body);
-    const leaf = new THREE.Mesh(leafG, leafM); leaf.position.y = 1.35; g.add(leaf);
+    const g = new THREE.Object3D(); g.position.copy(p);          // not in the scene: it only carries the transform for PK.im
     pickups.push({ g, pos: p.clone(), t: 0, phase: r() * 6 });
   }
+  // all golden carrots are one instanced mesh (body and leaf merged, colours in the vertices): 1 draw call instead of 2 each
+  const vc = (gm, c) => { const n = gm.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); gm.setAttribute('color', new THREE.BufferAttribute(a, 3)); return gm; };
+  PK.im = new THREE.InstancedMesh(mergeGeometries([vc(geo, mat.color), vc(leafG.translate(0, 1.35, 0), leafM.color)]),
+    new THREE.MeshBasicMaterial({ vertexColors: true }), pickups.length);
+  PK.im.frustumCulled = false; scene.add(PK.im);
+  pickups.forEach((pk, i) => { pk.g.updateMatrix(); PK.im.setMatrixAt(i, pk.g.matrix); });
 }
 
 // ===================== CARROT-MAN (reusable: you + every remote player) =====================
@@ -1646,7 +1650,16 @@ function makeCharacter(id, colorIndex) {
   makeChain(C, { kind: 'cape', side: 1, root: new V3(0, backR.r * 0.92 + backR.sh, armZ + 0.02), lens: [0.3, 0.3, 0.28], w: clamp(backR.r * 1.7, 0.35, 0.7),
     mat: mats.cape, geo: capeGeo, k: 8, cw: 0.03 });
   C.dispose = () => { scene.remove(group); Object.values(mats).forEach(m => m.dispose()); };
+  C.torso = torso; C.far = false; C.lodParts = group.children.filter(ch => ch !== torso);
   return C;
+}
+// far away (past ~110 m a character is under ~15 px tall on a phone) it is drawn as just its body: limbs, face, crown,
+// hairs and cape switch off and stop simulating. That is ~60 draw calls (and as many shadow casters) per far rival.
+const LOD_FAR = 110;
+function charLod(C, pos) {
+  const lim = LOD_FAR * (C.far ? 0.9 : 1), far = pos.distanceToSquared(camera.position) > lim * lim;    // a little hysteresis
+  if (far !== C.far) { C.far = far; for (const ch of C.lodParts) ch.visible = !far; }
+  return far;
 }
 const makeCarrot = ci => makeCharacter('carrot', ci);
 // googly eyes: pupils are little weights on springs, pulled by the specific force the body feels
@@ -2537,7 +2550,7 @@ const ACH = [
   ['photo', '📷', 'Paparazzi', 'Snap a photo in photo mode (P)'],
   ['train', '🚝', 'Train Surfer', 'Land on the roof of the sky train'], ['commuter', '🎫', 'Commuter', 'Ride the sky train for a whole minute'],
   ['mindgap', '🚧', 'Mind the Gap', 'Get hit by the sky train'], ['balloon', '🎈', 'Balloon Hopper', 'Bounce across 3 hot-air balloons in a row'],
-  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
+  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
 ];
 const ACH_GOT = new Set((() => { try { return JSON.parse(LS.getItem('carrotAch') || '[]'); } catch { return []; } })());
 let achT = 0;
@@ -2982,6 +2995,7 @@ function drawIndicators(dt) {
     const d2 = r.pos.distanceToSquared(P.pos); if (d2 < 1800 * 1800) items.push({ d2, p: r.pos, col: r.bot ? '#ffa040' : '#5fe6ff', lk: r.id === WPN.lock });
   }
   for (const m of WPN.missiles) if (m.to && m.to === me) items.push({ d2: 0, p: m.p, col: '#ff3a2a', msl: true });
+  for (const L of LOOT.items) if (L.on) { const d2 = L.pos.distanceToSquared(P.pos); if (d2 < 1800 * 1800) items.push({ d2, p: L.pos, col: '#7dff8a' }); }
   if (!items.length) return;
   items.sort((a, b) => a.d2 - b.d2);
   const M = 30, blink = performance.now() % 300 < 160;
@@ -3012,6 +3026,20 @@ const BOTS = { on: false, list: [], seq: 0, hintT: 0, hinted: false, toldMsl: fa
 // waves: shoot every bot down and the next wave comes in one bigger (up to 6) and a little sharper; get shot down and
 // the wave starts over. Your best cleared wave is kept on this device.
 const botSkill = () => Math.min(1, FUN.botSkill + 0.06 * (BOTS.wave - 1));
+// every third wave one bot is an ACE: sharper, takes half damage, flies a size bigger, and is worth a lot more
+const skillOf = b => Math.min(1, botSkill() + (b.ace ? 0.25 : 0));
+function setBotName(b, name) {
+  scene.remove(b.tag); b.tag.material.map.dispose(); b.tag.material.dispose();
+  b.tag = makeTag(name, b.color); b.tag.visible = false; b.name = name;
+}
+function assignAces() {
+  BOTS.list.forEach((b, i) => {
+    const ace = BOTS.wave % 3 === 0 && i === 0;
+    if (!!b.ace === ace) return;
+    b.ace = ace; setBotName(b, (ace ? '★ ACE ' : '🤖 ') + b.base); b.C.group.scale.setScalar(ace ? 1.35 : 1);
+  });
+  return BOTS.list.find(b => b.ace);
+}
 const waveSize = () => Math.min(6, Math.round(FUN.bots) + BOTS.wave - 1);
 const BINP = { pitch: 0, roll: 0, yaw: 0, throttleUp: true, brake: false, boost: false };
 const _jt = new V3(), _jd = new V3(), _jl = new V3(), _jv = new V3(), _jq = new Q();
@@ -3020,8 +3048,9 @@ function addBot() {
   const id = -(++BOTS.seq), taken = new Set([myChar, ...BOTS.list.map(b => b.char)]);
   const pool = Object.keys(CHARS).filter(k => !taken.has(k)), char = pool[Math.floor(Math.random() * pool.length)] || 'carrot';
   const color = (me.colorIndex + 1 + BOTS.seq % (PLAYER_COLORS.length - 1)) % PLAYER_COLORS.length;
-  addRemote({ id, name: '🤖 ' + BOT_NAMES[(BOTS.seq - 1) % BOT_NAMES.length], color, char });
-  const b = NET.remotes.get(id), F = makeFlightState();
+  const base = BOT_NAMES[(BOTS.seq - 1) % BOT_NAMES.length];
+  addRemote({ id, name: '🤖 ' + base, color, char });
+  const b = NET.remotes.get(id), F = makeFlightState(); b.base = base;
   F.pos = b.pos; F.q = b.q; F.vel = b.vel; F.stats = statsOf(char);       // the flight model moves the bot's own vectors
   Object.assign(b, { bot: true, F, k: 0, hp: 100, m: 'crash', ready: false, prev: new V3(),
     ai: { t: 0.6 + BOTS.list.length * 1.8, wreck: 0, av: new V3(), ev: new V3(), wp: new V3() } });
@@ -3033,7 +3062,7 @@ function removeBot(b) {
 }
 function setBots(on) {
   BOTS.on = on; BOTS.wave = 1; BOTS.breakT = 0;
-  if (!on) while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]);
+  if (!on) { while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]); clearLoot(); } else assignAces();
   const n = waveSize();
   showMsg(on ? `WAVE 1: ${n} sparring bot${n > 1 ? 's' : ''} incoming!\n${TOUCH.on ? 'Tap 🤖' : 'B'} sends them home` : 'Bots sent home', 1.8);
   document.querySelector('#tsmall [data-a=bots]')?.classList.toggle('on', on);
@@ -3087,7 +3116,7 @@ function clearRun(b, dir, max) {   // how far (m) the bot can fly along dir befo
   return max;
 }
 function botSense(b) {
-  const A = b.ai, sk = botSkill();
+  const A = b.ai, sk = skillOf(b);
   _jv.copy(b.pos).addScaledVector(b.vel, 1.5);
   A.gh = Math.max(groundHeightAt(b.pos), groundHeightAt(_jv));
   let blocked = false;
@@ -3122,7 +3151,7 @@ function botSense(b) {
   }
 }
 function botMissile(b) {
-  const A = b.ai; A.mslT = 12 + Math.random() * 8 - botSkill() * 4; A.lockT = 0;
+  const A = b.ai; A.mslT = 12 + Math.random() * 8 - skillOf(b) * 4 - (b.ace ? 3 : 0); A.lockT = 0;
   _jv.set(0, 0, -1).applyQuaternion(b.q);
   const p = b.pos.clone().addScaledVector(_jv, 2), v = b.vel.clone().addScaledVector(_jv, 25);
   launchMissile({ mid: WPN.seq++, owner: b.id, p, v, to: meId(), mine: false, bot: true });
@@ -3131,9 +3160,9 @@ function botMissile(b) {
 }
 function botHit(b, kind) {
   if (b.m !== 'fly') return;
-  b.hp -= kind === 'msl' ? WCFG.mslDmg : WCFG.peaDmg; b.ai.hurt = 0;
+  b.hp -= (kind === 'msl' ? WCFG.mslDmg : WCFG.peaDmg) * (b.ace ? 0.5 : 1); b.ai.hurt = 0;
   if (b.hp <= 0) { b.hp = 0; botDown(b, true); return; }
-  if (b.ai.evade <= 0 && Math.random() < (kind === 'msl' ? 1 : 0.12) * (0.5 + 0.5 * botSkill())) botBreak(b, 0.9 + Math.random() * 0.8);
+  if (b.ai.evade <= 0 && Math.random() < (kind === 'msl' ? 1 : 0.12) * (0.5 + 0.5 * skillOf(b))) botBreak(b, 0.9 + Math.random() * 0.8);
 }
 function botDown(b, byMe) {
   b.m = 'crash'; b.fi = false; b.dead = true; b.ai.t = 1e9; b.ai.wreck = 2.5;
@@ -3141,7 +3170,11 @@ function botDown(b, byMe) {
   burst(b.pos, 100, 28, FIRE, 0.7, 1.3); boom(0.5 * clamp(1 - b.pos.distanceTo(P.pos) / 400, 0.05, 1));
   if (WPN.lock === b.id) { WPN.lock = 0; WPN.lockT = 0; }
   const nm = b.name.replace('🤖 ', '').toUpperCase();
-  if (byMe) { WPN.kills++; addStyle(400, 'SHOT DOWN ' + nm, '#ff5a3a'); sfx.trick(); if (WPN.kills >= 3) unlock('ace'); onKill(); }
+  if (byMe) {
+    WPN.kills++; addStyle(b.ace ? 1500 : 400, (b.ace ? 'ACE DOWN: ' : 'SHOT DOWN ') + nm.replace('★ ACE ', ''), b.ace ? '#ffd24a' : '#ff5a3a'); sfx.trick();
+    if (WPN.kills >= 3) unlock('ace'); if (b.ace) unlock('acebot'); onKill();
+    if (b.ace || Math.random() < 0.5) dropLoot(b.pos);
+  }
   else if (mode === 'fly' && b.pos.distanceTo(P.pos) < 600) addStyle(200, 'OUTFLEW ' + nm, '#ffb04a');
 }
 function botWreck(b, dt) {         // tumbling down in smoke, then gone until it respawns
@@ -3160,7 +3193,7 @@ function botWreck(b, dt) {         // tumbling down in smoke, then gone until it
   if ((A.t -= dt) <= 0) spawnBot(b);
 }
 function stepBot(b, dt, hunting) {
-  const A = b.ai, F = b.F, sk = botSkill();
+  const A = b.ai, F = b.F, sk = skillOf(b);
   A.think -= dt; A.avoid -= dt; A.evade -= dt; A.cool -= dt; A.mslT -= dt; A.flareT -= dt; A.hurt += dt; A.jT -= dt;
   if (A.hurt > 5 && b.hp < 100) b.hp = Math.min(100, b.hp + 6 * dt);
   if (A.think <= 0) { A.think = 0.1; botSense(b); }
@@ -3218,7 +3251,47 @@ function onMyDown() {
   BOTS.list.forEach((b, i) => { if (b.dead) { b.dead = false; b.ai.t = 3 + i * 1.2; } else { b.hp = 100; b.ai.cool = 5; } });
   if (BOTS.breakT <= 0 && BOTS.list.length) popup(`WAVE ${BOTS.wave} STARTS OVER`, '#ff9a5a');
 }
+// ---- loot: a bot you shoot down drops a crate on a parachute (an ace always, the rest half the time). Fly or run
+// through it for a chili missile (up to 4) and +30 health. Crates drift down, sit where they land, and go after 30 s.
+const LOOT = { items: [] };
+{
+  const crateG = new THREE.BoxGeometry(1.6, 1.6, 1.6), crateM = new THREE.MeshLambertMaterial({ color: 0xb07a3a, emissive: 0x2a1606 });
+  const canG = new THREE.SphereGeometry(2.6, 10, 5, 0, PI * 2, 0, PI / 2), canM = new THREE.MeshLambertMaterial({ color: 0xff6a3a, emissive: 0x3a1006, side: THREE.DoubleSide });
+  const glowM = new THREE.SpriteMaterial({ map: softDot, color: hdr(0x7dff8a, 2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  for (let i = 0; i < 4; i++) {
+    const g = new THREE.Group(), crate = new THREE.Mesh(crateG, crateM), can = new THREE.Mesh(canG, canM), glow = new THREE.Sprite(glowM);
+    crate.castShadow = true; can.position.y = 3.3; can.scale.y = 0.75; glow.scale.setScalar(7);
+    g.add(crate, can, glow); g.visible = false; scene.add(g);
+    LOOT.items.push({ g, can, on: false, landed: false, t: 0, pos: new V3() });
+  }
+}
+function dropLoot(p) {
+  const L = LOOT.items.find(l => !l.on) || LOOT.items.reduce((a, l) => (l.t < a.t ? l : a));
+  Object.assign(L, { on: true, landed: false, t: 30 }); L.pos.copy(p); L.can.visible = true; L.g.visible = true; L.g.rotation.set(0, 0, 0);
+}
+function clearLoot() { for (const L of LOOT.items) { L.on = false; L.g.visible = false; } }
+function stepLoot(dt) {
+  for (const L of LOOT.items) {
+    if (!L.on) continue;
+    if ((L.t -= dt) <= 0) { L.on = false; L.g.visible = false; continue; }
+    if (!L.landed) {
+      L.pos.y -= 4.5 * dt;
+      const gh = groundHeightAt(L.pos);
+      if (L.pos.y <= gh + 0.8) { L.pos.y = gh + 0.8; L.landed = true; L.can.visible = false; L.g.rotation.z = 0; dustBurst(L.pos, 1, 12); }
+      else L.g.rotation.z = Math.sin(L.t * 1.7) * 0.12;
+    }
+    L.g.position.copy(L.pos); L.g.rotation.y += dt * 0.7;
+    L.g.visible = L.t > 5 || L.t * 4 % 1 > 0.35;                       // blinks for its last 5 s
+    if (mode !== 'menu' && mode !== 'crash' && mode !== 'countdown' && L.pos.distanceToSquared(P.pos) < 7 * 7) {
+      L.on = false; L.g.visible = false;
+      WPN.msl = Math.min(4, WPN.msl + 1); WPN.hp = Math.min(100, WPN.hp + 30);
+      popup('LOOT: +1 CHILI · +30 HEALTH', '#7dff8a'); sfx.combo();
+      burst(L.pos, 50, 14, [0x7dff8a, 0xffe04a, 0xffffff], 0.5, 0.9, 2.5);
+    }
+  }
+}
 function stepBots(dt) {
+  stepLoot(dt);
   if (!BOTS.on) {                   // alone in the sky for a while: suggest them, once
     if (!BOTS.hinted && mode === 'fly' && !humans() && (BOTS.hintT += dt) > 25) { BOTS.hinted = true; popup(TOUCH.on ? 'ALONE? TAP 🤖 FOR SPARRING BOTS' : 'ALONE? PRESS B FOR SPARRING BOTS', '#ff9a5a'); }
     return;
@@ -3228,7 +3301,8 @@ function stepBots(dt) {
       const n = waveSize();
       while (BOTS.list.length < n) addBot();
       BOTS.list.forEach((b, i) => { if (b.dead) { b.dead = false; b.ai.t = 0.4 + i * 1.2; } });
-      showMsg(`WAVE ${BOTS.wave}: ${n} BOTS`, 2); sfx.combo();
+      const ace = assignAces();
+      showMsg(`WAVE ${BOTS.wave}: ${n} BOTS${ace ? '\n★ ACE ' + ace.base.toUpperCase() + ' LEADS THEM' : ''}`, ace ? 2.8 : 2); sfx.combo();
     }
   } else {
     const n = waveSize();
@@ -3483,8 +3557,10 @@ function ghostFrame(dt) {
   _gv.set(B[1] - A[1], B[2] - A[2], B[3] - A[3]).multiplyScalar(1 / span);
   const C = GH.C; C.group.visible = true; C.group.position.copy(_gp); C.group.quaternion.copy(_gq);
   const sdt = Math.min(dt, 1 / 50);
-  if (sdt > 0) { blendPose(C, sdt, false, false, 0, 0); limbStep(C, sdt, _gq, _gv, ZERO, NO_INP, false); }
-  drawLimbs(C);
+  if (!charLod(C, _gp)) {
+    if (sdt > 0) { blendPose(C, sdt, false, false, 0, 0); limbStep(C, sdt, _gq, _gv, ZERO, NO_INP, false); }
+    drawLimbs(C);
+  }
   GH.tag.visible = true; GH.tag.position.copy(_gp).y += 1.7;
 }
 
@@ -3942,6 +4018,7 @@ function drawMap(dt) {
   g.fillStyle = 'rgba(255,90,74,.8)'; for (const m of mushrooms) { g.beginPath(); g.arc(X(m.x), Y(m.z), m.R * S, 0, PI * 2); g.fill(); }
   g.fillStyle = '#3fd6ff'; for (const s of slings) g.fillRect(X(s.pos.x) - 2.5, Y(s.pos.z) - 2.5, 5, 5);
   g.fillStyle = '#ffc23a'; for (const pk of pickups) if (pk.g.visible) g.fillRect(X(pk.pos.x) - 1.5, Y(pk.pos.z) - 1.5, 3, 3);
+  g.fillStyle = '#7dff8a'; for (const L of LOOT.items) if (L.on) g.fillRect(X(L.pos.x) - 3, Y(L.pos.z) - 3, 6, 6);
   rings.forEach((r, i) => {
     const nx = i === nextRing; g.beginPath(); g.arc(X(r.pos.x), Y(r.pos.z), nx ? 5 : 3, 0, PI * 2);
     g.fillStyle = r.done ? 'rgba(92,214,92,.6)' : nx ? '#ffe04a' : 'rgba(255,255,255,.7)'; g.fill();
@@ -3981,7 +4058,12 @@ function funFrame(dt, now) {
   waterUni.time.value = t;
   rings.forEach((r, i) => r.mesh.scale.setScalar(i === nextRing && !finished ? 1 + 0.05 * Math.sin(t * 6) : 1));
   for (const s of slings) s.arcs.rotation.z += dt * 2.5;
-  for (const pk of pickups) if (pk.g.visible) { pk.g.rotation.y += dt * 2.2; pk.g.position.y = pk.pos.y + Math.sin(t * 2 + pk.phase) * 0.35; }
+  for (let i = 0; i < pickups.length; i++) {
+    const pk = pickups[i];
+    if (pk.g.visible) { pk.g.rotation.y += dt * 2.2; pk.g.position.y = pk.pos.y + Math.sin(t * 2 + pk.phase) * 0.35; pk.g.updateMatrix(); PK.im.setMatrixAt(i, pk.g.matrix); }
+    else PK.im.setMatrixAt(i, PK.zero);
+  }
+  PK.im.instanceMatrix.needsUpdate = true;
   for (const m of mushrooms) {
     m.sv += (-m.sq * 140 - m.sv * 7) * dt; m.sq += m.sv * dt;
     m.cap.scale.set(1 - m.sq * 0.12, 0.6 * (1 + m.sq * 0.45), 1 - m.sq * 0.12);
@@ -4023,7 +4105,7 @@ function funFrame(dt, now) {
     const rg = _tmp.copy(r.accS).setY(r.accS.y + PHYS.gravity).length() / 9.81;
     updateTrailSet(r.trails, r.C, r.pos, r.q, rf && (r.bo || r.ln) ? 1 : 0, rf ? smooth(2.3, 4.5, rg) * smooth(35, 60, r.vel.length()) : 0, t);
     if (rf && r.bo) boostFx(r.C, r.pos, r.q, r.vel, dt);
-    if (r.ready) updateFace(r.C, dt);
+    if (r.ready && !r.C.far) updateFace(r.C, dt);
   }
   updateFace(me, dt);
   // vapor cone around "Mach 1", sonic shell
@@ -4626,7 +4708,7 @@ function physicsStep(dt) {
     r.C.ground = r.m === 'ground'; r.C.walk = Math.hypot(r.vel.x, r.vel.z) / 8; r.C.crouch = r.C.ground ? (r.cr || 0) : 0;
     const rCalm = r.m === 'countdown' || r.C.ground || r.m === 'slide' || r.ln;
     blendPose(r.C, dt, r.br, r.bo || r.m === 'slide', r.m === 'crash' ? 1 : rCalm ? 0 : smooth(0.6, 0.1, r.l), (r.C.ground || r.ln) ? 1 : 0);
-    limbStep(r.C, dt, r.q, r.vel, r.accS, (r.C.ground || r.m === 'slide') ? NO_INP : r.inp, r.m === 'crash');
+    if (!r.C.far) limbStep(r.C, dt, r.q, r.vel, r.accS, (r.C.ground || r.m === 'slide') ? NO_INP : r.inp, r.m === 'crash');
   }
 }
 
@@ -4788,7 +4870,7 @@ let acc = 0, last = performance.now();
 const PROF = { phys: 0, fun: 0, render: 0, frame: 16, sec: {} };
 const profEMA = (k, v) => { PROF[k] += (v - PROF[k]) * 0.05; };
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); if (now - last < 400) profEMA('frame', Math.min(now - last, 60)); last = now;
+  const dt = clamp((now - last) / 1000, 0, 0.1); if (now - last < 400) profEMA('frame', Math.min(now - last, 60)); last = now;
   autoRes(dt);
   for (const r of NET.remotes.values()) { if (!r.bot) sampleRemote(r, now - INTERP_MS); r.accS.lerp(r.acc, 0.15); }
   // bullet time eases in/out; the tuning menu can pause the game
@@ -4812,7 +4894,7 @@ function frame(now) {
     r.C.group.visible = r.tag.visible = r.ready;
     if (!r.ready) continue;
     r.C.group.position.copy(r.pos); r.C.group.quaternion.copy(r.q);
-    drawLimbs(r.C);
+    if (!charLod(r.C, r.pos)) drawLimbs(r.C);
     r.tag.position.copy(r.pos).y += 1.6;
     if (r.m === 'slide' && Math.random() < dt * 20) dustBurst(r.pos, 1, 10);
   }

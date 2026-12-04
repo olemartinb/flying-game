@@ -19,10 +19,10 @@
   .lbl { font-size: 12px; opacity: .75; }
   #stall { position: absolute; top: 38%; width: 100%; text-align: center; font-size: 30px; font-weight: bold; color: #ff5040; display: none; }
   #msg { position: absolute; top: 24%; width: 100%; text-align: center; font-size: 30px; font-weight: bold; color: #fff; white-space: pre-line; }
-  #marker { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 3px solid #ffe04a; transform: rotate(45deg); }
-  #mdist { position: absolute; font-size: 13px; color: #ffe04a; transform: translate(-50%, 16px); }
-  #hopmk { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 3px solid #5fe6ff; border-radius: 50%; display: none; }
-  #hopd { position: absolute; font-size: 12px; color: #7fe8ff; transform: translate(-50%, 14px); display: none; white-space: nowrap; }
+  #marker { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 3px solid #ffe04a; transform: rotate(45deg); }
+  #mdist { position: absolute; left: 0; top: 0; font-size: 13px; color: #ffe04a; transform: translate(-50%, 16px); }
+  #hopmk { position: absolute; left: 0; top: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 3px solid #5fe6ff; border-radius: 50%; display: none; }
+  #hopd { position: absolute; left: 0; top: 0; font-size: 12px; color: #7fe8ff; transform: translate(-50%, 14px); display: none; white-space: nowrap; }
   #cross { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; border: 2px solid #b8ffb0cc; }
   #help { position: absolute; top: 14px; right: 18px; font-size: 13px; line-height: 1.55; background: #0008; padding: 10px 14px; border-radius: 6px; }
   #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #0007; cursor: pointer; }
@@ -137,7 +137,7 @@
   @media (orientation: portrait) { body.touch #feed { top: 200px; right: 52px; } }
   #ind { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; }      /* over the touch buttons: arrows stay visible */
   body:not(.playing) #ind, body.photo #ind { display: none; }
-  #lockmk { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 2px solid #ffe04a; display: none; }
+  #lockmk { position: absolute; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 2px solid #ffe04a; display: none; }
   #lockmk span { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); font-size: 11px; white-space: nowrap; color: inherit; }
   #lockmk.locked { border-color: #ff3a2a; color: #ff3a2a; border-width: 3px; }
   #cross { transition: transform .08s, border-color .08s; } #cross.hit { border-color: #ff4040; transform: scale(2.2) rotate(45deg); border-radius: 0; }
@@ -3277,17 +3277,19 @@ function drawWeapons(dt) {
   hSty('mwarn', 'display', w && (performance.now() % 400 < 260) ? 'block' : 'none');
   if (w && (WPN.warnBeep -= dt) <= 0) { WPN.warnBeep = 0.16; sfxTone('square', 1760, 1760, 0.06, 0.035); }
   // lock box on the target
-  const lk = $('lockmk'), r = WPN.lock ? NET.remotes.get(WPN.lock) : null;
+  const lk = hel('lockmk'), r = WPN.lock ? NET.remotes.get(WPN.lock) : null;
+  let lkOn = false;
   if (r && r.ready && mode === 'fly') {
     _proj.copy(r.pos).project(camera);
     if (_proj.z < 1) {
-      const locked = WPN.lockT >= myLockTime();
-      lk.style.display = 'block'; lk.style.left = ((_proj.x + 1) / 2 * innerWidth) + 'px'; lk.style.top = ((1 - _proj.y) / 2 * innerHeight) + 'px';
-      lk.classList.toggle('locked', locked);
-      const k = Math.min(1, WPN.lockT / myLockTime()); lk.style.transform = `scale(${(1.6 - 0.6 * k).toFixed(2)}) rotate(${locked ? 45 : 0}deg)`;
-      lk.firstChild.textContent = `${locked ? 'LOCKED' : 'LOCKING'} ${r.name} · ${Math.round(r.hp ?? 100)}%`;
-    } else lk.style.display = 'none';
-  } else lk.style.display = 'none';
+      const locked = WPN.lockT >= myLockTime(); lkOn = true;
+      hSty('lockmk', 'display', 'block');
+      if (lk._lk !== locked) { lk._lk = locked; lk.classList.toggle('locked', locked); }
+      const k = Math.min(1, WPN.lockT / myLockTime()); hSty('lockmk', 'transform', `translate(${Math.round((_proj.x + 1) / 2 * innerWidth)}px, ${Math.round((1 - _proj.y) / 2 * innerHeight)}px) scale(${(1.6 - 0.6 * k).toFixed(2)}) rotate(${locked ? 45 : 0}deg)`);
+      const lt = `${locked ? 'LOCKED' : 'LOCKING'} ${r.name} · ${Math.round(r.hp ?? 100)}%`; if (lk._t !== lt) { lk._t = lt; lk.firstChild.textContent = lt; }
+    }
+  }
+  if (!lkOn) hSty('lockmk', 'display', 'none');
   // gauges
   hSty('hpb', 'width', WPN.hp.toFixed(0) + '%');
   hSty('hprow', 'display', NET.remotes.size || WPN.hp < 100 ? '' : 'none');
@@ -3296,10 +3298,10 @@ function drawWeapons(dt) {
   const wst = `${WPN.over ? 'OVERHEATED' : PWR.storm > 0 ? '⛈ PEA STORM ' + Math.ceil(PWR.storm) + 's' : 'PEA CANNON'} · 🌶 ${WPN.msl} · 🍿 ${WPN.flareT > 0 ? Math.ceil(WPN.flareT) + 's' : 'READY'}${PWR.shield > 0 ? ' · 🛡 ' + Math.ceil(PWR.shield) + 's' : ''}`;
   if (wst !== WPN.wstS) { WPN.wstS = wst; $('wst').textContent = wst; }          // touch the DOM only when it changes
   if (TOUCH.on) {
-    TB.msl.textContent = '🌶' + WPN.msl; TB.msl.classList.toggle('off', WPN.msl === 0);
-    TB.flr.classList.toggle('off', WPN.flareT > 0);
+    const mt = '🌶' + WPN.msl; if (TB.msl._t !== mt) { TB.msl._t = mt; TB.msl.textContent = mt; TB.msl.classList.toggle('off', WPN.msl === 0); }
+    const fo = WPN.flareT > 0; if (TB.flr._o !== fo) { TB.flr._o = fo; TB.flr.classList.toggle('off', fo); }
     const jl = mode === 'fly' ? 'ROLL' : 'JUMP'; if (TB.jump.textContent !== jl) TB.jump.textContent = jl;
-    $('thint').textContent = GYRO.on && GYRO.live ? '' : GYRO.why ? 'tilt unavailable (📱 for why) · drag here to steer' : 'drag here to steer';
+    hTxt('thint', GYRO.on && GYRO.live ? '' : GYRO.why ? 'tilt unavailable (📱 for why) · drag here to steer' : 'drag here to steer');
   }
   drawIndicators(dt); stepFeed(dt);
 }
@@ -4848,10 +4850,10 @@ function funFrame(dt, now) {
     c.inside = ins; if (ins) inCloud = 1;
   }
   whiteK += (inCloud * 0.8 - whiteK) * damp(inCloud ? 10 : 2.5, dt);
-  $('whiteout').style.opacity = Math.min(1, whiteK + SPEEDCAMS.k * 0.35 + RAIN.flash * 0.3).toFixed(3);
+  hSty('whiteout', 'opacity', Math.min(1, whiteK + SPEEDCAMS.k * 0.35 + RAIN.flash * 0.3).toFixed(2));
   if (achT > 0 && (achT -= dt || 0.016) <= 0) $('ach').classList.remove('on');
   if (mode === 'fly' && P.speed * 3.6 > 300) unlock('fast');
-  $('vig').style.opacity = GFX.vignette && mode !== 'menu' ? (smooth(50, 110, P.speed) * 0.8 + (timeScale < 0.9 ? 0.45 : 0)).toFixed(3) : '0';
+  hSty('vig', 'opacity', GFX.vignette && mode !== 'menu' ? (smooth(50, 110, P.speed) * 0.8 + (timeScale < 0.9 ? 0.45 : 0)).toFixed(2) : '0');
   // trails + character boost effects
   const flying = mode === 'fly' || mode === 'menu';
   const bw = flying ? ((P.boosting || launchT > 0) ? 1 : 0) + smooth(70, 105, P.speed) * 0.35 : 0;
@@ -4899,7 +4901,7 @@ function funFrame(dt, now) {
   const st = mode === 'menu' ? '' : `★ ${STY.score}`, ct = STY.pending > 0 ? `+${STY.pending} × ${STY.mult}` : '';
   if (st !== lastScoreTxt) $('score').textContent = lastScoreTxt = st;
   if (ct !== lastComboTxt) $('combo').textContent = lastComboTxt = ct;
-  $('cbarIn').style.width = (STY.comboT / COMBO_TIME * 100).toFixed(0) + '%';
+  hSty('cbarIn', 'width', (STY.comboT / COMBO_TIME * 100).toFixed(0) + '%');
   ghostFrame(dt);
   drawMap(dt);
   const sc = renderer.getPixelRatio() * innerHeight / (2 * Math.tan(camera.fov * PI / 360));
@@ -5571,7 +5573,7 @@ function fmt(t) { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s
 const _proj = new V3();
 let listT = 0;
 function updatePlayerList() {
-  if (!NET.id && !BOTS.list.length) { const pl = $('players'); if (pl._h !== '') { pl._h = ''; pl.innerHTML = ''; } $('net').textContent = active ? NET.status : ''; return; }
+  if (!NET.id && !BOTS.list.length) { const pl = $('players'); if (pl._h !== '') { pl._h = ''; pl.innerHTML = ''; } hTxt('net', active ? NET.status : ''); return; }
   const dot = i => `<span style="color:${PLAYER_CSS[i % PLAYER_CSS.length]}">●</span>`;
   const rows = [{ name: myName, ring: nextRing, best: bestTime, color: me.colorIndex, me: true, ch: myChar, sc: STY.score, k: WPN.kills },
     ...[...NET.remotes.values()].map(r => ({ name: r.name, ring: r.bot ? -1 : r.ring || 0, best: r.best, color: r.color, ch: r.char, sc: r.sc, k: r.k, bot: r.bot, hp: r.hp }))];
@@ -5579,7 +5581,7 @@ function updatePlayerList() {
   const up = BOTS.list.filter(b => !b.dead).length;
   const html = (BOTS.on ? `<div>🤖 Wave ${BOTS.wave} · ${up}/${BOTS.list.length} up${BOTS.mod ? ' · ' + MODS[BOTS.mod].i + ' ' + MODS[BOTS.mod].n : ''}${BOTS.best ? ' · best ' + BOTS.best : ''}${Object.keys(PERK.lv).length ? '<br>' + Object.keys(PERK.lv).map(k => PERKS[k].i + roman(PERK.lv[k])).join(' ') : ''}</div>` : '') + rows.map(r => `<div class="${r.me ? 'me' : ''}">${dot(r.color)} ${(CHARS[r.ch] || CHARS.carrot).emoji} ${esc(r.name)}${r.bot ? ` · ${Math.round(r.hp)}%` : ` · ring ${Math.min(r.ring, rings.length)}/${rings.length}`}${r.best ? ' · best ' + fmt(r.best) : ''}${r.sc ? ' · ★' + r.sc : ''}${r.k ? ' · ✈' + r.k : ''}</div>`).join('');
   const pl = $('players'); if (pl._h !== html) { pl._h = html; pl.innerHTML = html; }
-  $('net').textContent = NET.id ? `${humans() + 1} online · G = race everyone` : (active ? NET.status : '');
+  hTxt('net', NET.id ? `${humans() + 1} online · G = race everyone` : (active ? NET.status : ''));
 }
 // HUD writes go through a cache, so the DOM (and the style recalc behind it) is touched only when a value really
 // changes. Only for elements written nowhere else.
@@ -5607,7 +5609,9 @@ function updateHUD(dt) {
     if (_proj.z > 1) { x = -x; y = -y; const m = Math.max(Math.abs(x), Math.abs(y)) || 1; x /= m; y /= m; }
     x = clamp(x, -0.94, 0.94); y = clamp(y, -0.9, 0.9);
     const sx = Math.round((x + 1) / 2 * innerWidth) + 'px', sy = Math.round((1 - y) / 2 * innerHeight) + 'px';
-    for (const id of ['marker', 'mdist']) { hSty(id, 'display', 'block'); hSty(id, 'left', sx); hSty(id, 'top', sy); }
+    const at = `translate(${sx}, ${sy})`;
+    hSty('marker', 'display', 'block'); hSty('mdist', 'display', 'block');
+    hSty('marker', 'transform', at + ' rotate(45deg)'); hSty('mdist', 'transform', at + ' translate(-50%, 16px)');
     hTxt('mdist', Math.round(g.pos.distanceTo(P.pos)) + ' m');
   } else { hSty('marker', 'display', 'none'); hSty('mdist', 'display', 'none'); }
   {
@@ -5617,7 +5621,8 @@ function updateHUD(dt) {
       if (_proj.z > 1) { px = -px; py = -py; const m = Math.max(Math.abs(px), Math.abs(py)) || 1; px /= m; py /= m; }
       px = clamp(px, -0.94, 0.94); py = clamp(py, -0.9, 0.9);
       const sx = Math.round((px + 1) / 2 * innerWidth) + 'px', sy = Math.round((1 - py) / 2 * innerHeight) + 'px';
-      for (const id of ['hopmk', 'hopd']) { hSty(id, 'display', dist > 20 ? 'block' : 'none'); hSty(id, 'left', sx); hSty(id, 'top', sy); }
+      const at = `translate(${sx}, ${sy})`, dsp = dist > 20 ? 'block' : 'none';
+      hSty('hopmk', 'display', dsp); hSty('hopd', 'display', dsp); hSty('hopmk', 'transform', at); hSty('hopd', 'transform', at + ' translate(-50%, 14px)');
       hTxt('hopd', 'HOP ' + Math.round(dist) + ' m' + (HOP.chain > 0 && HOP.t - HOP.last < 45 ? '  ·  ' + Math.ceil(45 - (HOP.t - HOP.last)) + ' s' : ''));
     } else { hSty('hopmk', 'display', 'none'); hSty('hopd', 'display', 'none'); }
   }

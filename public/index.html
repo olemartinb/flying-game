@@ -2682,7 +2682,7 @@ const ACH = [
   ['photo', '📷', 'Paparazzi', 'Snap a photo in photo mode (P)'],
   ['train', '🚝', 'Train Surfer', 'Land on the roof of the sky train'], ['commuter', '🎫', 'Commuter', 'Ride the sky train for a whole minute'],
   ['mindgap', '🚧', 'Mind the Gap', 'Get hit by the sky train'], ['balloon', '🎈', 'Balloon Hopper', 'Bounce across 3 hot-air balloons in a row'],
-  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['daily', '📅', 'Daily Grind', 'Finish all three daily challenges in one day'], ['wave10', '🛸', 'Bot Slayer', 'Clear wave 10 of the sparring bots'], ['rolldodge', '🌀', 'Rolled With It', 'Barrel-roll out of a chili missile'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['perks', '🧬', 'Fully Loaded', 'Max out every perk in one bot session'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['goldrush', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
+  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['daily', '📅', 'Daily Grind', 'Finish all three daily challenges in one day'], ['wave10', '🛸', 'Bot Slayer', 'Clear wave 10 of the sparring bots'], ['rolldodge', '🌀', 'Rolled With It', 'Barrel-roll out of a chili missile'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['perks', '🧬', 'Fully Loaded', 'Max out every perk in one bot session'], ['popper', '💣', 'Turnip Popper', 'Pop a Boom Turnip before it reaches you'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['goldrush', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
 ];
 const ACH_GOT = new Set((() => { try { return JSON.parse(LS.getItem('carrotAch') || '[]'); } catch { return []; } })());
 let achT = 0;
@@ -2731,6 +2731,7 @@ const DAILY = [
   { id: 'flawless', i: '✨', n: 'FLAWLESS', t: 'Clear a bot wave without a scratch', g: 1, k: 'c', re: /^FLAWLESS/ },
   { id: 'loot', i: '📦', n: 'LOOTER', t: 'Grab 4 loot crates', g: 4, k: 'c' },
   { id: 'vroll', i: '🎉', n: 'VICTORY ROLL', t: 'Barrel-roll right after clearing a bot wave', g: 1, k: 'c', re: /^VICTORY ROLL/ },
+  { id: 'popper', i: '💣', n: 'TURNIP POPPER', t: 'Pop 2 Boom Turnips (from wave 4)', g: 2, k: 'c', re: /^TURNIP POPPED/ },
   { id: 'ballet', i: '💃', n: 'BULLET BALLET', t: 'Weave through 6 enemy peas in 3 s without a hit', g: 1, k: 'c', re: /^BULLET BALLET/ },
   { id: 'rage', i: '😤', n: 'RAGE QUIT', t: 'Shoot down an enraged boss (wave 5)', g: 1, k: 'c', re: /^RAGE QUIT/ },
   { id: 'streak', i: '🔥', n: 'ON A ROLL', t: 'Reach a 5-kill streak without going down', g: 5, k: 'c', max: true },
@@ -3701,7 +3702,7 @@ function botDown(b, byMe, kind) {
     if (mates.length && Math.random() < 0.6) chat(mates[(Math.random() * mates.length) | 0], 'loss');
     killBonus(b.pos);
     if (b.boss) { ['storm', 'shield', 'supply'].forEach((k, j) => dropLoot(b.pos.clone().add(_jt.set((j - 1) * 9, 2, 0)), k)); burst(b.pos, 160, 40, FIRE, 0.9, 1.8); boom(1); kick(0.5); }
-    else if (b.ram) { addStyle(500, 'TURNIP POPPED', '#c070ff'); burst(b.pos, 70, 22, [0xc070ff, 0xffffff], 0.5, 1); }
+    else if (b.ram) { addStyle(500, 'TURNIP POPPED', '#c070ff'); unlock('popper'); burst(b.pos, 70, 22, [0xc070ff, 0xffffff], 0.5, 1); }
     else if (b.runner) { addStyle(1200, 'GOLDEN RUNNER CAUGHT', '#ffd24a'); unlock('goldrush'); dropLoot(b.pos, Math.random() < 0.5 ? 'storm' : 'shield'); burst(b.pos, 90, 26, [0xffd24a, 0xfff0a0, 0xffffff], 0.6, 1.2); }
     else if (b.ace || BOTS.mod === 'loot' || Math.random() < 0.5) dropLoot(b.pos, lootKind());
   }

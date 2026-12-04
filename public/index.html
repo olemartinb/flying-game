@@ -3187,6 +3187,7 @@ function stepShots(dt) {
       }
     } else if (!dead && s.ally) { if (wingShot(_w0, s.p)) dead = true; }
     else if (!dead && s.owner < 0 && mode === 'fly' && segD2(_w0, s.p, P.pos) < WCFG.peaR * WCFG.peaR) { takeHit(s.owner, 'pea'); dead = true; }   // a bot's pea: decided here
+    else if (!dead && s.owner < 0 && WING.b && segD2(_w0, s.p, WING.b.pos) < WCFG.peaR * WCFG.peaR) { wingHurt(s.owner); dead = true; }
     else if (!dead && !s.near && mode !== 'crash' && segD2(_w0, s.p, P.pos) < 36) { s.near = true; sfxNoise(0.07, 0.14, 'highpass', 3200, 2200); nearMiss(); }
     if (!dead && (s.p.y < groundHeightAt(s.p) || (((i + WPN.step) & 1) === 0 && hitsWorld(s.p, 0.15)))) {
       dead = true; _pc.setHex(0x8dff3a).multiplyScalar(1.5); for (let k = 0; k < 3; k++) sparks.emit(s.p, (Math.random() - 0.5) * 6, Math.random() * 4, (Math.random() - 0.5) * 6, _pc, 0.4, 0.35);
@@ -3329,6 +3330,9 @@ const CHATTER = {
   rage: ['NOW I\u2019M STEAMED!', 'You\u2019ve bruised my produce!', 'No more Mr. Nice Veg!', 'Prepare to be pickled!'],
   wing: ['On your wing, carrot!', 'Two of us now. Let\u2019s cook.', 'Wingman checking in!', 'I\u2019ve got your six!'],
   splash: ['Splash one!', 'Scratch one veggie!', 'Got him! You owe me a smoothie.', 'Tossed!'],
+  vsw: ['Get off me, pinkie!', 'Who invited the pink one?', 'Forget the carrot, get the wingman!', 'You first, sidekick!'],
+  hurt: ['Taking hits! Cover me!', 'I\u2019m leaking peas here!', 'Little help, carrot?'],
+  down: ['I\u2019m hit! Bailing out!', 'Wingman down! Wingman down!', 'Tell my salad I loved her!'],
   rtb: ['Low on peas, heading home!', 'Good hunting, carrot!', 'Bingo fuel. See you out there!'],
   ram: ['Here I come, salad!', 'Boom boom BOOM!', 'Hold still, this won’t hurt. Much.', 'Tick tock, carrot!'],
   wave: ['Fresh batch coming in hot!', 'Organic and dangerous!', 'Stay frosty, greens.', 'We\u2019re on a roll. A spring roll.', 'Target the orange one!'],
@@ -3530,12 +3534,13 @@ function stepRammer(dt, hunting) {
 // ---- wingman: a pink radio crate (or a 6-kill streak) calls a friendly bot onto your right wing for 30 s. It flies
 // formation when nothing's about and hunts the nearest bot when you're in a fight (a Boom Turnip near you first), its
 // peas pass through you, it never chases the golden runner, and it hits for a bit over half what you do. Its kills
-// pay you WINGMAN SPLASHED. When the time's up it peels off and climbs away.
+// pay you WINGMAN SPLASHED. It draws fire too: a bot it stings may turn on it, and bot peas can shoot it down.
+// When the time's up it peels off and climbs away.
 const WING = { b: null, t: 0, tgt: null, tgtT: 0, k: 0 };
 const WING_CSS = '#ff9ad8';
 function callWing() {
   if (!BOTS.on) return;
-  if (WING.b && !WING.b.leave) { WING.t = Math.max(WING.t, 30); popup('📻 WINGMAN STAYS ON: 30 s', WING_CSS); return; }
+  if (WING.b && !WING.b.leave) { WING.t = Math.max(WING.t, 30); WING.b.hp = 100; WING.b.told = false; popup('📻 WINGMAN STAYS ON: 30 s', WING_CSS); return; }
   if (WING.b) dropWing();
   const b = newBot('📻 '); b.ally = true;
   const M = b.C.mats; M.cape.color.setHex(0xff6ac8); M.cape.emissive?.setHex(0x300818);
@@ -3582,6 +3587,7 @@ function stepWing(dt, hunting) {
   const T = WING.tgt && WING.tgt.ready && WING.tgt.m === 'fly' && !WING.tgt.dead ? WING.tgt : null;
   let aiming = false, dist = 0;
   if (A.avoid > 0) _jd.copy(A.av);
+  else if (A.evade > 0 && !W.leave) _jd.copy(A.ev);
   else if (W.leave) _jd.copy(W.pos).sub(P.pos).setY(0).normalize().setY(0.45);
   else if (T) {
     _jt.copy(T.pos).sub(W.pos); dist = _jt.length();
@@ -3611,6 +3617,18 @@ function stepWing(dt, hunting) {
   if (A.heat >= 1) A.over = true; else if (A.over && A.heat < 0.3) A.over = false;
   if (hitsWorld(W.pos, 1.2) || W.pos.y < groundHeightAt(W.pos) + 0.5) dropWing(true);
 }
+function wingHurt(by) {
+  const W = WING.b; if (!W || W.leave) return;
+  W.hp -= WCFG.peaDmg * WCFG.botDmg; W.ai.hurt = 0;
+  burst(W.pos, 6, 8, [0xff9ad8, 0xffffff], 0.35, 0.4);
+  if (W.hp <= 0) {
+    const r = NET.remotes.get(by);
+    feed(who(r ? r.name : 'a bot', '#ffa040') + ' 🫛 ' + who(W.name, WING_CSS)); chat(W, 'down', true);
+    dropWing(true); return;
+  }
+  if (W.hp < 35 && !W.told) { W.told = true; chat(W, 'hurt', true); }
+  if (W.ai.evade <= 0 && Math.random() < 0.15) botBreak(W, 0.8);
+}
 // a wingman pea that met a bot
 function wingShot(a, p) {
   for (const r of BOTS.list) if (wingTouch(r, a, p)) return true;
@@ -3624,6 +3642,7 @@ function wingTouch(r, a, p) {
   if (r.hp <= 0) { r.hp = 0; botDown(r, false, 'pea', true); }
   else if (r.boss && !r.rage && r.hp < 40) enrage(r);
   else if (!r.ram && r.ai.evade <= 0 && Math.random() < 0.06) botBreak(r, 0.9);
+  else if (!r.ram && !r.boss && !(r.ai.vsW > 0) && Math.random() < 0.12) { r.ai.vsW = 6; if (Math.random() < 0.5) chat(r, 'vsw'); }
   return true;
 }
 function dropRunner() { const R = BOTS.run; if (!R) return; if (WPN.lock === R.id) { WPN.lock = 0; WPN.lockT = 0; } removeRemote(R.id); BOTS.run = null; }
@@ -3846,7 +3865,10 @@ function stepBot(b, dt, hunting) {
   if (A.hurt > 5 && b.hp < 100) b.hp = Math.min(100, b.hp + 6 * dt);
   if (A.think <= 0) { A.think = 0.1; botSense(b); }
   if (A.jT <= 0) { A.jT = 0.5 + Math.random() * 0.7; const j = (1 - sk) * 0.045 + 0.003; A.jx = (Math.random() - 0.5) * 2 * j; A.jy = (Math.random() - 0.5) * 2 * j; }
-  _jt.copy(P.pos).sub(b.pos); const dist = _jt.length();
+  if (A.vsW > 0) A.vsW -= dt;
+  const TW = A.vsW > 0 && WING.b && !WING.b.leave && !b.ram && !b.runner ? WING.b : null;
+  const TP = TW ? TW.pos : P.pos, TV = TW ? TW.vel : P.vel;
+  _jt.copy(TP).sub(b.pos); const dist = _jt.length();
   const engage = hunting && A.cool <= 0 && dist < 1500 && !b.runner && !b.ram;
   let aiming = false;
   if (A.avoid > 0) _jd.copy(A.av);
@@ -3858,7 +3880,7 @@ function stepBot(b, dt, hunting) {
   } else if (engage) {
     // lead pursuit: where you'll be when its peas get there (they fly at its speed plus theirs, and drop a little)
     const tl = Math.min(1.6, dist / WCFG.peaSpeed);
-    _jd.copy(_jt).addScaledVector(P.vel, tl).addScaledVector(b.vel, -tl).normalize();
+    _jd.copy(_jt).addScaledVector(TV, tl).addScaledVector(b.vel, -tl).normalize();
     _jd.x += A.jx; _jd.y += A.jy + 3 * tl * tl / Math.max(dist, 1); _jd.z += A.jx * 0.5;
     const agl = b.pos.y - A.gh;                                          // it won't follow you down between the towers
     if (agl < 70) _jd.normalize().y = Math.max(_jd.y, (70 - agl) / 120);
@@ -3872,7 +3894,7 @@ function stepBot(b, dt, hunting) {
   const off = botSteer(b, _jd.normalize(), aiming);
   const sp = b.vel.length();
   BINP.throttleUp = true;
-  BINP.brake = aiming && dist < 120 && _jt.dot(b.vel) > 0 && sp > P.speed + 10;         // don't overshoot you
+  BINP.brake = aiming && dist < 120 && _jt.dot(b.vel) > 0 && sp > (TW ? TV.length() : P.speed) + 10;         // don't overshoot you
   BINP.boost = !BINP.brake && F.boost > 0.2 && ((engage && dist > 500) || A.evade > 0 || A.avoid > 0 || sp < 45 || (b.runner && dist < 350)) ||
     (BOTS.mod === 'speed' && !b.runner && !BINP.brake) || (b.rage && !BINP.brake && F.boost > 0.05) || (b.ram && !BINP.brake);
   if (b.ram) F.boost = 1;
@@ -3881,12 +3903,12 @@ function stepBot(b, dt, hunting) {
   b.acc.copy(b.vel).sub(b.prev).multiplyScalar(1 / dt); b.prev.copy(b.vel);
   b.th = F.throttle; b.bo = F.boosting; b.br = BINP.brake; b.l = F.lift; b.inp.pitch = BINP.pitch; b.inp.roll = BINP.roll;
   // guns: nose on the lead point, in range, not overheated, never during your spawn protection
-  b.fi = aiming && dist < 480 && dist > 20 && WPN.prot <= 0 && !A.over && off < 0.035 + 0.04 * (1 - sk);
+  b.fi = aiming && dist < 480 && dist > 20 && (TW || WPN.prot <= 0) && !A.over && off < 0.035 + 0.04 * (1 - sk);
   A.heat = b.fi ? A.heat + WCFG.peaHeat * WCFG.peaRate * dt : Math.max(0, A.heat - WCFG.peaCool * dt);
   if (A.heat >= 1) A.over = true; else if (A.over && A.heat < 0.3) A.over = false;
   // chili: hold you in the lock cone (you hear it lock), then fire; one every 10-20 s
   _jv.set(0, 0, -1).applyQuaternion(b.q);
-  if (engage && dist < WCFG.lockRange && dist > 100 && _jt.dot(_jv) > WCFG.lockCone * dist && WPN.prot <= 0) A.lockT += BOTS.mod === 'chili' ? dt * 1.6 : dt; else A.lockT = Math.max(0, A.lockT - dt * 2);
+  if (engage && !TW && dist < WCFG.lockRange && dist > 100 && _jt.dot(_jv) > WCFG.lockCone * dist && WPN.prot <= 0) A.lockT += BOTS.mod === 'chili' ? dt * 1.6 : dt; else A.lockT = Math.max(0, A.lockT - dt * 2);
   if (A.lockT > 0.3 && mode === 'fly' && (A.beep -= dt) <= 0) { A.beep = A.lockT > WCFG.lockTime ? 0.12 : 0.45; sfxTone('square', 520, 520, 0.05, 0.022); WPN.lockedT = 0.5; }
   if (A.lockT > WCFG.lockTime * 1.6 && A.mslT <= 0) botMissile(b);
   if (A.salvo > 0 && mode === 'fly' && WPN.prot <= 0 && dist < 1100 && (A.salvoT -= dt) <= 0) { A.salvo--; A.salvoT = 0.5; botMissile(b); }

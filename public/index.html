@@ -108,6 +108,7 @@
   #touch button.off { opacity: .35; }
   #hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 40%, rgba(200,0,0,.75) 100%); }
   #mwarn { position: absolute; top: 15%; width: 100%; text-align: center; font: bold 26px system-ui, sans-serif; color: #ff3a2a; display: none; text-shadow: 0 0 6px #000; }
+  #lwarn { position: absolute; top: 15%; width: 100%; text-align: center; font: bold 18px system-ui, sans-serif; color: #ffb02a; display: none; text-shadow: 0 0 6px #000; letter-spacing: 2px; }
   #mwarn small { font-size: 14px; color: #fff; }
   #lockmk { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 2px solid #ffe04a; display: none; }
   #lockmk span { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); font-size: 11px; white-space: nowrap; color: inherit; }
@@ -120,7 +121,9 @@
   body.touch #help { display: none; }
   body.touch #map { right: max(10px, env(safe-area-inset-right)); bottom: auto; top: 64px; width: 120px; height: 120px; }
   @media (orientation: landscape) { body.touch #map { top: calc(max(8px, env(safe-area-inset-top)) + 82px); } }
-  @media (orientation: landscape) and (max-height: 430px) { body.touch #map { width: 100px; height: 100px; } }
+  @media (orientation: landscape) and (max-height: 430px) { body.touch #map { width: 100px; height: 100px; }
+    body.touch #bl > div:nth-of-type(-n+2) { display: none; } body.touch #players { max-height: 50px; overflow: hidden; } }   /* short phones: no throttle bar, 3 player rows, so the fire button clears the HUD */
+  @media (orientation: portrait) { body.touch #bl > div:nth-of-type(-n+2), body.touch #players { display: none; } }        /* narrow phones: same, and the list would run into the score */
   body.touch #bl { font-size: 12px; left: max(10px, env(safe-area-inset-left)); bottom: max(8px, env(safe-area-inset-bottom)); } body.touch .bar { width: 120px; height: 7px; margin: 2px 0 4px; }
   body.touch #tl { top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); } body.touch #time { font-size: 22px; }
   body.touch #players { font-size: 11px; max-width: 44vw; } body.touch #net { display: none; } body.touch #score { font-size: 22px; } body.touch .lbl { font-size: 10px; }
@@ -151,6 +154,7 @@
   </div>
   <div id="cross"></div>
   <div id="stall">STALL</div>
+  <div id="lwarn">LOCK WARNING</div>
   <div id="mwarn">⚠ MISSILE ⚠<br><small>X / 🍿 popcorn flares, or out-turn it</small></div>
   <div id="lockmk"><span></span></div><div id="lbp"></div>
   <div id="msg"></div>
@@ -160,7 +164,7 @@
     <b>W</b> throttle up &nbsp; <b>S</b> air brake<br>
     <b>A / D</b> rudder (yaw) &nbsp; <b>SHIFT</b> boost &nbsp; <b>SPACE</b> barrel roll<br>
     <b>CLICK / F</b> pea cannon &nbsp; <b>E / RIGHT-CLICK</b> chili missile<br>
-    <b>X</b> popcorn flares &nbsp; <b>L</b> top-speed board<br>
+    <b>X</b> popcorn flares &nbsp; <b>L</b> top-speed board &nbsp; <b>B</b> sparring bots<br>
     <b>C</b> camera &nbsp; <b>I</b> invert pitch &nbsp; <b>R</b> restart<br>
     <b>G</b> start a race for everyone (3-2-1)<br>
     <b>Land:</b> slow down (S) and touch down gently<br>
@@ -177,7 +181,7 @@
 <div id="touch">
   <div id="tzone"></div><div id="tknob"><i></i></div>
   <div id="thint"></div><div id="rot">↻ Turn your phone sideways for a wider view</div>
-  <div id="tsmall"><button data-a="gyro" aria-label="Tilt steering">📱</button><button data-a="center" aria-label="Re-centre tilt">⊙</button><button data-a="restart" aria-label="Restart">↺</button><button data-a="cam" aria-label="Camera">◎</button><button data-a="photo" aria-label="Photo mode">📷</button><button data-a="lb" aria-label="Top speeds">🏆</button><button data-a="tune" aria-label="Tuning">⚙</button></div>
+  <div id="tsmall"><button data-a="gyro" aria-label="Tilt steering">📱</button><button data-a="center" aria-label="Re-centre tilt">⊙</button><button data-a="restart" aria-label="Restart">↺</button><button data-a="cam" aria-label="Camera">◎</button><button data-a="photo" aria-label="Photo mode">📷</button><button data-a="lb" aria-label="Top speeds">🏆</button><button data-a="bots" aria-label="Sparring bots">🤖</button><button data-a="tune" aria-label="Tuning">⚙</button></div>
   <button id="tfire" data-k="fire">FIRE</button>
   <div id="tbtns"><button data-k="msl">🌶</button><button data-k="throttle">THR</button><button data-k="boost">BOOST</button><button data-k="flr">🍿</button><button data-k="brake">BRAKE</button><button data-k="jump">JUMP</button></div>
 </div>
@@ -349,7 +353,7 @@ const STAT1 = { thrust: 1, drag: 1, lift: 1, roll: 1, pitch: 1, regen: 1, tough:
 const GFX = { tod: 0, bloom: true, bloomStrength: 0.55, bloomThreshold: 0.92, shadows: true, quality: 1, fovBase: 64, fovSpeed: 0.38,
               camDist: 1, shake: 1, streaks: true, trails: true, clouds: true, minimap: true, vignette: true, autoRes: true, rain: false, traffic: true, people: true, pigeons: true, filmic: true, gyro: true };
 const AUD = { master: 0.8, wind: 1, sfx: 1, music: 0.35 };
-const FUN = { slowmo: true, ghost: true, thermal: 26, sling: 30, bounce: 1.05, groundEffect: 6, turbulence: 1, draft: 1, wind: 5, windDir: 270, gusts: 1, canyonWind: 1, hop: true, fireworks: true, timeScale: 1, pauseInMenu: true };
+const FUN = { slowmo: true, ghost: true, thermal: 26, sling: 30, bounce: 1.05, groundEffect: 6, turbulence: 1, draft: 1, wind: 5, windDir: 270, gusts: 1, canyonWind: 1, hop: true, fireworks: true, timeScale: 1, pauseInMenu: true, bots: 2, botSkill: 0.6 };
 const LAKE = { x: 230, z: -250, r: 125 };
 const overLake = p => (p.x - LAKE.x) ** 2 + (p.z - LAKE.z) ** 2 < LAKE.r * LAKE.r;
 
@@ -2121,6 +2125,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyH') $('help').style.display = $('help').style.display === 'none' ? '' : 'none';
   if (e.code === 'KeyN' && !e.repeat) copyLink();
   if (e.code === 'KeyL' && !e.repeat) showBoard();
+  if (e.code === 'KeyB' && !e.repeat && mode !== 'menu') setBots(!BOTS.on);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', e => keys[e.code] = false);
@@ -2234,6 +2239,7 @@ $('tsmall').addEventListener('click', e => {
   else if (a === 'gyro') { GFX.gyro = !GYRO.on; saveSettings(); if (GFX.gyro) enableGyro(); else disableGyro(); }
   else if (a === 'center') { GYRO.tau0 = null; showMsg('Tilt re-centred', 0.8); }
   else if (a === 'lb') showBoard();
+  else if (a === 'bots' && mode !== 'menu') setBots(!BOTS.on);
 });
 
 // ---- tilt steering (phones): turn the phone like a steering wheel to bank, tilt it toward you to climb, away to dive.
@@ -2335,7 +2341,7 @@ function netConnect() {
   ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } onNet(m); };
   ws.onclose = () => {
     NET.ws = null; NET.id = null; NET.status = 'offline, reconnecting…';
-    for (const id of [...NET.remotes.keys()]) removeRemote(id);
+    for (const id of [...NET.remotes.keys()]) if (id > 0) removeRemote(id);     // bots (negative ids) stay
     setTimeout(netConnect, 2000);
   };
 }
@@ -2682,9 +2688,10 @@ function sonicBoom() {
 // to the victim, who owns their own health: 100 HP, regenerates after a few quiet seconds, 3 s of spawn protection.
 const WCFG = { peaSpeed: 340, peaRate: 11, peaHeat: 0.06, peaCool: 0.36, peaLife: 1.3, peaDmg: 9, peaR: 2.4,
   mslDmg: 55, mslSpeed: 230, mslTurn: 2.4, mslLife: 6, mslReload: 5, lockCone: 0.975, lockRange: 650, lockTime: 0.9,
-  flareCd: 9, flareSafe: 20, hpRegen: 7, regenDelay: 3.5, prot: 3 };
+  flareCd: 9, flareSafe: 20, hpRegen: 7, regenDelay: 3.5, prot: 3, botDmg: 0.6 };
+const meId = () => NET.id ?? -1e6;          // who I am in missile targeting (offline too: bots aim chilis at me)
 const WPN = { heat: 0, over: false, acc: 1, firing: false, side: 1, msl: 2, mslT: 0, lock: 0, lockT: 0, beepT: 0, wasLocked: false,
-  flareT: 0, hp: 100, hurtT: 9, prot: 0, warn: 0, warnBeep: 0, kills: 0, hits: 0, hitT: 0, flash: 0, held: { msl: false, flr: false },
+  flareT: 0, hp: 100, hurtT: 9, prot: 0, warn: 0, warnBeep: 0, kills: 0, hits: 0, hitT: 0, flash: 0, lockedT: 0, held: { msl: false, flr: false },
   seq: 1, shots: [], missiles: [], crossT: 0, step: 0 };
 const PEA_N = 320;
 const peaMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 6, 4), new THREE.MeshBasicMaterial({ color: hdr(0x8dff3a, 3.2) }), PEA_N);
@@ -2713,7 +2720,7 @@ function firePea(pos, q, vel, mine, owner) {
   if (d < 150) sfxTone('square', 640, 260, 0.05, 0.03 * (1 - d / 150));
 }
 function onMyHit(r, kind, p) {
-  netSend({ t: 'hit', to: r.id, w: kind });
+  if (r.bot) botHit(r, kind); else netSend({ t: 'hit', to: r.id, w: kind });
   WPN.crossT = 0.12; $('cross').classList.add('hit');
   sfxTone('triangle', kind === 'msl' ? 300 : 1500, kind === 'msl' ? 200 : 1100, 0.07, 0.07);
   burst(p, kind === 'msl' ? 50 : 8, kind === 'msl' ? 26 : 9, [PLAYER_COLORS[r.color % PLAYER_COLORS.length], 0xffffff, 0x8dff3a], 0.45, 0.6);
@@ -2721,12 +2728,13 @@ function onMyHit(r, kind, p) {
 }
 function takeHit(by, w) {
   if (WPN.prot > 0 || mode === 'menu' || mode === 'crash' || mode === 'countdown') return;
-  const dmg = (w === 'msl' ? WCFG.mslDmg : WCFG.peaDmg) / Math.sqrt((P.stats || STAT1).tough);
+  const dmg = (w === 'msl' ? WCFG.mslDmg : WCFG.peaDmg) * (by < 0 ? WCFG.botDmg : 1) / Math.sqrt((P.stats || STAT1).tough);
   WPN.hp -= dmg; WPN.hurtT = 0; WPN.flash = Math.min(1, WPN.flash + (w === 'msl' ? 0.9 : 0.22));
   if (w === 'msl') { kick(0.8); boom(0.7); burst(P.pos, 60, 22, FIRE, 0.6, 1); } else { kick(0.1); sfxTone('triangle', 220, 110, 0.06, 0.07); }
   if (WPN.hp <= 0) {
     WPN.hp = 0; const r = NET.remotes.get(by);
-    netSend({ t: 'down', by }); crash();
+    netSend({ t: 'down', by: by > 0 ? by : 0 }); crash();        // a bot lives only on this screen: nobody else knows its id
+    if (r?.bot) { r.k++; for (const b of BOTS.list) b.ai.cool = 5; }
     showMsg(`SHOT DOWN by ${r ? r.name : 'a rival'}!`, 2.6); burst(P.pos, 120, 30, FIRE, 0.7, 1.4); boom(0.9);
   }
 }
@@ -2742,8 +2750,8 @@ function fireMissile() {
   const p = P.pos.clone().addScaledVector(_wf, 2).add(_wr.set(0, -0.9, 0).applyQuaternion(P.q));
   const v = P.vel.clone().addScaledVector(_wf, 25);
   const to = WPN.lock && WPN.lockT >= WCFG.lockTime ? WPN.lock : 0, mid = WPN.seq++;
-  launchMissile({ mid, owner: NET.id || 0, p, v, to, mine: true });
-  netSend({ t: 'msl', mid, to, p: p.toArray().map(rnd2), v: v.toArray().map(rnd2) });
+  launchMissile({ mid, owner: meId(), p, v, to, mine: true });
+  netSend({ t: 'msl', mid, to: to > 0 ? to : 0, p: p.toArray().map(rnd2), v: v.toArray().map(rnd2) });
   sfxNoise(0.7, 0.4, 'lowpass', 1800, 300); sfxTone('sawtooth', 180, 900, 0.35, 0.05);
   WPN.lockT = 0; WPN.lock = 0;
 }
@@ -2765,12 +2773,12 @@ function dropFlares() {
   _wf.set(0, 0, 1).applyQuaternion(P.q);
   const at = P.pos.clone().addScaledVector(_wf, 3);
   popcorn(at, P.vel); netSend({ t: 'flr' });
-  decoyMissiles(NET.id || 0, at);
+  decoyMissiles(meId(), at);
 }
 function mslTarget(m) {
   if (m.decoy) return m.decoy;
   if (!m.to) return null;
-  if (m.to === NET.id) return mode === 'fly' || mode === 'ground' || mode === 'slide' ? P.pos : null;
+  if (m.to === meId()) return mode === 'fly' || mode === 'ground' || mode === 'slide' ? P.pos : null;
   const r = NET.remotes.get(m.to); return r && r.ready && r.m !== 'crash' ? r.pos : null;
 }
 function explodeMissile(m, hitId) {
@@ -2778,7 +2786,8 @@ function explodeMissile(m, hitId) {
   for (let k = 0; k < 10; k++) { _pc.setRGB(0.35, 0.33, 0.32); puffs.emit(m.p, (Math.random() - 0.5) * 8, Math.random() * 5, (Math.random() - 0.5) * 8, _pc, 2.2, 2); }
   boom(0.55 * clamp(1 - m.p.distanceTo(P.pos) / 400, 0.05, 1));
   if (m.mine && hitId) { const r = NET.remotes.get(hitId); if (r) onMyHit(r, 'msl', m.p); }
-  if (!m.mine && m.to === NET.id && !hitId && mode === 'fly') { addStyle(200, m.decoy ? 'POPCORNED IT' : 'MISSILE DODGED', '#9fe8ff'); unlock('dodge'); }
+  if (m.bot && hitId && hitId === meId()) takeHit(m.owner, 'msl');      // a bot's chili: decided here, like its peas
+  if (!m.mine && m.to === meId() && !hitId && mode === 'fly') { addStyle(200, m.decoy ? 'POPCORNED IT' : 'MISSILE DODGED', '#9fe8ff'); unlock('dodge'); }
   m.mesh.visible = false;
 }
 function stepMissiles(dt) {
@@ -2788,13 +2797,13 @@ function stepMissiles(dt) {
     m.life -= dt; m.spd = Math.min(WCFG.mslSpeed, m.spd + 150 * dt);
     _md.copy(m.v).normalize();
     const tp = m.life < WCFG.mslLife - 0.25 ? mslTarget(m) : null;     // the motor burns straight for a moment first
-    let hit = 0;
+    let hit = false, hitId = 0;                                         // ids can be negative (bots, me offline): 0 = nobody
     if (tp) {
       const dist = tp.distanceTo(m.p);
-      if (dist < 5) hit = m.decoy ? -1 : m.to;
+      if (dist < 5) { hit = true; hitId = m.decoy ? 0 : m.to; }
       else {
         _mt.copy(tp);
-        const r = !m.decoy && m.to !== NET.id ? NET.remotes.get(m.to) : null;
+        const r = !m.decoy && m.to !== meId() ? NET.remotes.get(m.to) : null;
         if (r) _mt.addScaledVector(r.vel, Math.min(1.5, dist / m.spd) * 0.6);                // lead the target a little
         else if (!m.decoy) _mt.addScaledVector(P.vel, Math.min(1.5, dist / m.spd) * 0.6);
         _mt.sub(m.p).normalize();
@@ -2802,10 +2811,10 @@ function stepMissiles(dt) {
         if (ang > 1e-4) _md.lerp(_mt, Math.min(1, maxA / ang)).normalize();
       }
     }
-    if (m.to === NET.id && !m.mine && !m.decoy) WPN.warn = 0.25;
+    if (m.to === meId() && !m.mine && !m.decoy) WPN.warn = 0.25;
     m.v.copy(_md).multiplyScalar(m.spd); m.p.addScaledVector(m.v, dt);
     if (hit || m.life <= 0 || m.p.y < groundHeightAt(m.p) || hitsWorld(m.p, 0.4)) {
-      explodeMissile(m, hit > 0 ? hit : 0); L[i] = L[L.length - 1]; L.pop();
+      explodeMissile(m, hitId); L[i] = L[L.length - 1]; L.pop();
     }
   }
 }
@@ -2820,7 +2829,8 @@ function stepShots(dt) {
         if (!r.ready || r.m === 'menu' || r.m === 'crash') continue;
         if (segD2(_w0, s.p, r.pos) < WCFG.peaR * WCFG.peaR) { onMyHit(r, 'pea', s.p); dead = true; break; }
       }
-    } else if (!dead && !s.near && mode !== 'crash' && segD2(_w0, s.p, P.pos) < 36) { s.near = true; sfxNoise(0.07, 0.14, 'highpass', 3200, 2200); }
+    } else if (!dead && s.owner < 0 && mode === 'fly' && segD2(_w0, s.p, P.pos) < WCFG.peaR * WCFG.peaR) { takeHit(s.owner, 'pea'); dead = true; }   // a bot's pea: decided here
+    else if (!dead && !s.near && mode !== 'crash' && segD2(_w0, s.p, P.pos) < 36) { s.near = true; sfxNoise(0.07, 0.14, 'highpass', 3200, 2200); }
     if (!dead && (s.p.y < groundHeightAt(s.p) || (((i + WPN.step) & 1) === 0 && hitsWorld(s.p, 0.15)))) {
       dead = true; _pc.setHex(0x8dff3a).multiplyScalar(1.5); for (let k = 0; k < 3; k++) sparks.emit(s.p, (Math.random() - 0.5) * 6, Math.random() * 4, (Math.random() - 0.5) * 6, _pc, 0.4, 0.35);
     }
@@ -2896,6 +2906,8 @@ function drawWeapons(dt) {
   $('hurt').style.opacity = Math.min(1, WPN.flash + low).toFixed(3);
   // incoming missile: flashing warning and a fast beep
   const w = WPN.warn > 0 && mode === 'fly';
+  WPN.lockedT = Math.max(0, WPN.lockedT - dt);
+  $('lwarn').style.display = WPN.lockedT > 0 && !w && mode === 'fly' && (performance.now() % 600 < 420) ? 'block' : 'none';
   $('mwarn').style.display = w && (performance.now() % 400 < 260) ? 'block' : 'none';
   if (w && (WPN.warnBeep -= dt) <= 0) { WPN.warnBeep = 0.16; sfxTone('square', 1760, 1760, 0.06, 0.035); }
   // lock box on the target
@@ -2923,6 +2935,214 @@ function drawWeapons(dt) {
   }
 }
 const TB = {}; for (const b of document.querySelectorAll('#tbtns button')) TB[b.dataset.k] = b;
+
+// ---- sparring bots (B): AI veggie jets that live only on your screen, for when the sky is empty. They fly the same
+// flight model you do (same stall, same G-limit), hunt you with lead pursuit, fire peas when their nose is on you,
+// lock and fire a chili now and then, pop flares at yours, jink when you sit on their tail, and fall smoking when you
+// shoot them down. Their hits on you and yours on them are decided here; other players never see them.
+const BOT_NAMES = ['Radish Rex', 'Captain Kale', 'Sgt. Sprout', 'Turnip Tina', 'Leek Lightning', 'Major Marrow', 'Okra Oz', 'Parsnip Pete'];
+const BOTS = { on: false, list: [], seq: 0, hintT: 0, hinted: false, toldMsl: false };
+const BINP = { pitch: 0, roll: 0, yaw: 0, throttleUp: true, brake: false, boost: false };
+const _jt = new V3(), _jd = new V3(), _jl = new V3(), _jv = new V3(), _jq = new Q();
+const humans = () => { let n = 0; for (const r of NET.remotes.values()) if (!r.bot) n++; return n; };
+function addBot() {
+  const id = -(++BOTS.seq), taken = new Set([myChar, ...BOTS.list.map(b => b.char)]);
+  const pool = Object.keys(CHARS).filter(k => !taken.has(k)), char = pool[Math.floor(Math.random() * pool.length)] || 'carrot';
+  const color = (me.colorIndex + 1 + BOTS.seq % (PLAYER_COLORS.length - 1)) % PLAYER_COLORS.length;
+  addRemote({ id, name: '🤖 ' + BOT_NAMES[(BOTS.seq - 1) % BOT_NAMES.length], color, char });
+  const b = NET.remotes.get(id), F = makeFlightState();
+  F.pos = b.pos; F.q = b.q; F.vel = b.vel; F.stats = statsOf(char);       // the flight model moves the bot's own vectors
+  Object.assign(b, { bot: true, F, k: 0, hp: 100, m: 'crash', ready: false, prev: new V3(),
+    ai: { t: 0.6 + BOTS.list.length * 1.8, wreck: 0, av: new V3(), ev: new V3(), wp: new V3() } });
+  BOTS.list.push(b);
+}
+function removeBot(b) {
+  removeRemote(b.id); BOTS.list.splice(BOTS.list.indexOf(b), 1);
+  if (WPN.lock === b.id) { WPN.lock = 0; WPN.lockT = 0; }
+}
+function setBots(on) {
+  BOTS.on = on;
+  if (!on) while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]);
+  const n = Math.round(FUN.bots);
+  showMsg(on ? `${n} sparring bot${n > 1 ? 's' : ''} incoming!\n${TOUCH.on ? 'Tap 🤖' : 'B'} sends them home` : 'Bots sent home', 1.8);
+  document.querySelector('#tsmall [data-a=bots]')?.classList.toggle('on', on);
+}
+function botWaypoint(b) {          // patrol: somewhere high over the city, not far from you
+  const a = Math.random() * PI * 2, d = 250 + Math.random() * 450;
+  b.ai.wp.set(clamp(P.pos.x + Math.cos(a) * d, CITY.x0 + 300, CITY.x1 - 300), 130 + Math.random() * 110, clamp(P.pos.z + Math.sin(a) * d, CITY.z0 + 300, CITY.z1 - 300));
+}
+function spawnBot(b) {             // 650-1000 m out, above the roofs, level and heading your way
+  const A = b.ai, a = Math.random() * PI * 2, d = 650 + Math.random() * 350;
+  b.pos.set(clamp(P.pos.x + Math.cos(a) * d, CITY.x0 + 250, CITY.x1 - 250), Math.max(150, P.pos.y + 40) + Math.random() * 60, clamp(P.pos.z + Math.sin(a) * d, CITY.z0 + 250, CITY.z1 - 250));
+  for (let k = 0; k < 12 && hitsWorld(b.pos, 10); k++) b.pos.y += 40;
+  _jt.copy(P.pos).sub(b.pos).setY(0).normalize();
+  b.q.setFromAxisAngle(UPV, Math.atan2(-_jt.x, -_jt.z));
+  b.vel.copy(_jt).multiplyScalar(70); b.prev.copy(b.vel); b.acc.set(0, 0, 0);
+  b.F.omega.set(0, 0, 0); b.F.throttle = 1; b.F.boost = 1;
+  b.hp = 100; b.m = 'fly'; b.ready = true; b.fi = false;
+  Object.assign(A, { think: 0, avoid: 0, evade: 0, cool: 1.5, heat: 0, over: false, lockT: 0, mslT: 6 + Math.random() * 6, flareT: 0, hurt: 9, gh: 0, jx: 0, jy: 0, jT: 0, beep: 0, smoke: 0 });
+  botWaypoint(b);
+}
+// point the nose along d like a pilot: far off the nose, roll the target overhead and pull; close to it, level the
+// wings and fine-tune with pitch and rudder. Returns how far (rad) the nose is from d.
+function botSteer(b, d, precise) {
+  _jq.copy(b.q).invert(); _jl.copy(d).applyQuaternion(_jq);           // d in the bot's axes: x right, y up, -z ahead
+  const fw = -_jl.z, off = Math.acos(clamp(fw, -1, 1));
+  const level = Math.asin(clamp(2 * (b.q.x * b.q.y + b.q.w * b.q.z), -1, 1));   // right wing high (+): roll right to level
+  const toward = Math.atan2(_jl.x, _jl.y);                             // the roll that puts the target overhead
+  const w = smooth(0.04, 0.35, off);
+  BINP.roll = clamp(2.4 * (w * toward + (1 - w) * level), -1, 1);
+  BINP.pitch = clamp(3.2 * Math.atan2(_jl.y, Math.max(fw, 0.05)), -0.6, 1) * (1 - 0.85 * smooth(0.6, 1.6, Math.abs(toward) * w));
+  BINP.yaw = precise ? clamp(_jl.x / Math.max(fw, 0.3) * 10, -1, 1) * (1 - w) : 0;
+  return off;
+}
+function botBreak(b, secs) {       // a hard turn to one side (and a little up or down)
+  const A = b.ai, s = Math.random() < 0.5 ? 1 : -1;
+  _jv.set(0, 0, -1).applyQuaternion(b.q).setY(0).normalize();
+  A.ev.set(-_jv.z * s, (Math.random() - 0.35) * 0.9, _jv.x * s).normalize(); A.evade = secs;
+}
+function botFlare(b) {
+  b.ai.flareT = WCFG.flareCd;
+  _jv.set(0, 0, 1).applyQuaternion(b.q); _jt.copy(b.pos).addScaledVector(_jv, 3);
+  popcorn(_jt, b.vel); decoyMissiles(b.id, _jt);
+}
+// ten times a second: what's ahead (pull up), your chilis (break, flares), you on its tail (jink)
+// escape routes when something is ahead, in the heading's frame: [right, up, ahead]. Climbs first; flat turns when
+// the wall is too tall to climb over or the bot is too slow to climb.
+const ESC = [[0, 1.5, 0.5], [0.9, 0.9, 0.6], [-0.9, 0.9, 0.6], [1, 0.15, 0.35], [-1, 0.15, 0.35], [0.7, -0.25, 0.7], [-0.7, -0.25, 0.7]];
+const _je = new V3();
+function clearRun(b, dir, max) {   // how far (m) the bot can fly along dir before it hits something
+  for (let d = 35; d <= max; d += 35) { _jv.copy(b.pos).addScaledVector(dir, d); if (_jv.y < 22 || hitsWorld(_jv, 8)) return d - 35; }
+  return max;
+}
+function botSense(b) {
+  const A = b.ai, sk = FUN.botSkill;
+  _jv.copy(b.pos).addScaledVector(b.vel, 1.5);
+  A.gh = Math.max(groundHeightAt(b.pos), groundHeightAt(_jv));
+  let blocked = false;
+  for (const t of [0.5, 1.1, 1.8, 2.6]) { _jv.copy(b.pos).addScaledVector(b.vel, t); if (_jv.y < 25 || hitsWorld(_jv, 7)) { blocked = true; break; } }
+  if (blocked && !(A.avoid > 0 && clearRun(b, A.av, 175) >= 175)) {  // keep a route that's still clear, else pick the clearest
+    _jd.copy(b.vel).setY(0); if (_jd.lengthSq() < 1) _jd.set(0, 0, -1).applyQuaternion(b.q).setY(0);
+    _jd.normalize(); _jl.set(-_jd.z, 0, _jd.x);                        // heading and its right-hand side
+    const slow = b.vel.length() < 42; let bestD = -1;
+    for (const [r, u, f] of ESC) {
+      if (slow && u > 1) continue;
+      _je.copy(_jl).multiplyScalar(r).addScaledVector(_jd, f).setY(u).normalize();
+      const d = clearRun(b, _je, 210);
+      if (d > bestD) { bestD = d; A.av.copy(_je); }
+      if (d >= 210) break;
+    }
+    A.avoid = 0.9;
+  }
+  for (const m of WPN.missiles) {
+    if (!m.mine || m.to !== b.id || m.decoy) continue;
+    const d = m.p.distanceTo(b.pos);
+    if (!m.bseen) { m.bseen = true; m.bflare = Math.random() < 0.2 + 0.5 * sk; m.bat = 50 + Math.random() * 100; }
+    if (d < 380 && A.evade <= 0 && Math.random() < 0.25 + 0.5 * sk) {
+      _jv.copy(m.v).normalize(); const s = _jl.set(-_jv.z, 0, _jv.x).dot(b.vel) >= 0 ? 1 : -1;
+      A.ev.set(-_jv.z * s, -0.2, _jv.x * s).normalize(); A.evade = 1.4;
+    }
+    if (m.bflare && d < m.bat && d > WCFG.flareSafe + 5 && A.flareT <= 0) botFlare(b);
+  }
+  if (mode === 'fly' && A.evade <= 0) {
+    _jt.copy(b.pos).sub(P.pos); const d = _jt.length();
+    _jv.set(0, 0, -1).applyQuaternion(P.q);
+    if (d < 450 && _jt.dot(_jv) > 0.96 * d && Math.random() < 0.08 * sk) botBreak(b, 0.8 + Math.random() * 1.2);
+  }
+}
+function botMissile(b) {
+  const A = b.ai; A.mslT = 12 + Math.random() * 8 - FUN.botSkill * 4; A.lockT = 0;
+  _jv.set(0, 0, -1).applyQuaternion(b.q);
+  const p = b.pos.clone().addScaledVector(_jv, 2), v = b.vel.clone().addScaledVector(_jv, 25);
+  launchMissile({ mid: WPN.seq++, owner: b.id, p, v, to: meId(), mine: false, bot: true });
+  sfxNoise(0.7, 0.3 * clamp(1 - b.pos.distanceTo(P.pos) / 600, 0.15, 1), 'lowpass', 1800, 300);
+  if (!BOTS.toldMsl) { BOTS.toldMsl = true; showMsg(`CHILI INCOMING! Pop flares (${TOUCH.on ? '🍿' : 'X'}) or break hard`, 2.4); }
+}
+function botHit(b, kind) {
+  if (b.m !== 'fly') return;
+  b.hp -= kind === 'msl' ? WCFG.mslDmg : WCFG.peaDmg; b.ai.hurt = 0;
+  if (b.hp <= 0) { b.hp = 0; botDown(b, true); return; }
+  if (b.ai.evade <= 0 && Math.random() < (kind === 'msl' ? 1 : 0.12) * (0.5 + 0.5 * FUN.botSkill)) botBreak(b, 0.9 + Math.random() * 0.8);
+}
+function botDown(b, byMe) {
+  b.m = 'crash'; b.fi = false; b.ai.t = 6; b.ai.wreck = 2.5;
+  b.F.omega.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(9);
+  burst(b.pos, 100, 28, FIRE, 0.7, 1.3); boom(0.5 * clamp(1 - b.pos.distanceTo(P.pos) / 400, 0.05, 1));
+  if (WPN.lock === b.id) { WPN.lock = 0; WPN.lockT = 0; }
+  const nm = b.name.replace('🤖 ', '').toUpperCase();
+  if (byMe) { WPN.kills++; addStyle(400, 'SHOT DOWN ' + nm, '#ff5a3a'); sfx.trick(); if (WPN.kills >= 3) unlock('ace'); }
+  else if (mode === 'fly' && b.pos.distanceTo(P.pos) < 600) addStyle(200, 'OUTFLEW ' + nm, '#ffb04a');
+}
+function botWreck(b, dt) {         // tumbling down in smoke, then gone until it respawns
+  const A = b.ai;
+  if (b.ready) {
+    b.vel.y -= PHYS.gravity * dt; b.vel.multiplyScalar(1 - 0.4 * dt); b.pos.addScaledVector(b.vel, dt); b.acc.set(0, -PHYS.gravity, 0);
+    const a = b.F.omega.length() * dt; if (a > 0) { _jq.setFromAxisAngle(_jv.copy(b.F.omega).normalize(), a); b.q.multiply(_jq).normalize(); }
+    if ((A.smoke -= dt) <= 0) {
+      A.smoke = 0.03; _pc.setRGB(0.25, 0.24, 0.24); puffs.emit(b.pos, (Math.random() - 0.5) * 3, 2 + Math.random() * 2, (Math.random() - 0.5) * 3, _pc, 2, 2.2);
+      _pc.setHex(0xff8a1a).multiplyScalar(3); sparks.emit(b.pos, (Math.random() - 0.5) * 6, Math.random() * 4, (Math.random() - 0.5) * 6, _pc, 0.7, 0.3);
+    }
+    if ((A.wreck -= dt) <= 0 || b.pos.y < groundHeightAt(b.pos) + 0.5 || hitsWorld(b.pos, 0.8)) {
+      b.ready = false; burst(b.pos, 60, 20, FIRE, 0.6, 1); boom(0.35 * clamp(1 - b.pos.distanceTo(P.pos) / 400, 0.05, 1));
+    }
+  }
+  if ((A.t -= dt) <= 0) spawnBot(b);
+}
+function stepBot(b, dt, hunting) {
+  const A = b.ai, F = b.F, sk = FUN.botSkill;
+  A.think -= dt; A.avoid -= dt; A.evade -= dt; A.cool -= dt; A.mslT -= dt; A.flareT -= dt; A.hurt += dt; A.jT -= dt;
+  if (A.hurt > 5 && b.hp < 100) b.hp = Math.min(100, b.hp + 6 * dt);
+  if (A.think <= 0) { A.think = 0.1; botSense(b); }
+  if (A.jT <= 0) { A.jT = 0.5 + Math.random() * 0.7; const j = (1 - sk) * 0.045 + 0.003; A.jx = (Math.random() - 0.5) * 2 * j; A.jy = (Math.random() - 0.5) * 2 * j; }
+  _jt.copy(P.pos).sub(b.pos); const dist = _jt.length();
+  const engage = hunting && A.cool <= 0 && dist < 1500;
+  let aiming = false;
+  if (A.avoid > 0) _jd.copy(A.av);
+  else if (A.evade > 0) _jd.copy(A.ev);
+  else if (engage) {
+    // lead pursuit: where you'll be when its peas get there (they fly at its speed plus theirs, and drop a little)
+    const tl = Math.min(1.6, dist / WCFG.peaSpeed);
+    _jd.copy(_jt).addScaledVector(P.vel, tl).addScaledVector(b.vel, -tl).normalize();
+    _jd.x += A.jx; _jd.y += A.jy + 3 * tl * tl / Math.max(dist, 1); _jd.z += A.jx * 0.5;
+    const agl = b.pos.y - A.gh;                                          // it won't follow you down between the towers
+    if (agl < 70) _jd.normalize().y = Math.max(_jd.y, (70 - agl) / 120);
+    aiming = true;
+  } else {
+    if (b.pos.distanceToSquared(A.wp) < 200 * 200) botWaypoint(b);
+    _jd.copy(A.wp).sub(b.pos);
+  }
+  if (A.avoid <= 0 && (b.pos.x < CITY.x0 + 150 || b.pos.x > CITY.x1 - 150 || b.pos.z < CITY.z0 + 150 || b.pos.z > CITY.z1 - 150))
+    _jd.set((CITY.x0 + CITY.x1) / 2 - b.pos.x, 0, (CITY.z0 + CITY.z1) / 2 - b.pos.z).normalize().y = 0.1;
+  const off = botSteer(b, _jd.normalize(), aiming);
+  const sp = b.vel.length();
+  BINP.throttleUp = true;
+  BINP.brake = aiming && dist < 120 && _jt.dot(b.vel) > 0 && sp > P.speed + 10;         // don't overshoot you
+  BINP.boost = !BINP.brake && F.boost > 0.2 && ((engage && dist > 500) || A.evade > 0 || A.avoid > 0 || sp < 45);
+  stepFlight(F, BINP, dt);
+  b.acc.copy(b.vel).sub(b.prev).multiplyScalar(1 / dt); b.prev.copy(b.vel);
+  b.th = F.throttle; b.bo = F.boosting; b.br = BINP.brake; b.l = F.lift; b.inp.pitch = BINP.pitch; b.inp.roll = BINP.roll;
+  // guns: nose on the lead point, in range, not overheated, never during your spawn protection
+  b.fi = aiming && dist < 480 && dist > 20 && WPN.prot <= 0 && !A.over && off < 0.035 + 0.04 * (1 - sk);
+  A.heat = b.fi ? A.heat + WCFG.peaHeat * WCFG.peaRate * dt : Math.max(0, A.heat - WCFG.peaCool * dt);
+  if (A.heat >= 1) A.over = true; else if (A.over && A.heat < 0.3) A.over = false;
+  // chili: hold you in the lock cone (you hear it lock), then fire; one every 10-20 s
+  _jv.set(0, 0, -1).applyQuaternion(b.q);
+  if (engage && dist < WCFG.lockRange && dist > 100 && _jt.dot(_jv) > WCFG.lockCone * dist && WPN.prot <= 0) A.lockT += dt; else A.lockT = Math.max(0, A.lockT - dt * 2);
+  if (A.lockT > 0.3 && mode === 'fly' && (A.beep -= dt) <= 0) { A.beep = A.lockT > WCFG.lockTime ? 0.12 : 0.45; sfxTone('square', 520, 520, 0.05, 0.022); WPN.lockedT = 0.5; }
+  if (A.lockT > WCFG.lockTime * 1.6 && A.mslT <= 0) botMissile(b);
+  if (hitsWorld(b.pos, 1.2)) botDown(b, false);
+}
+function stepBots(dt) {
+  if (!BOTS.on) {                   // alone in the sky for a while: suggest them, once
+    if (!BOTS.hinted && mode === 'fly' && !humans() && (BOTS.hintT += dt) > 25) { BOTS.hinted = true; popup(TOUCH.on ? 'ALONE? TAP 🤖 FOR SPARRING BOTS' : 'ALONE? PRESS B FOR SPARRING BOTS', '#ff9a5a'); }
+    return;
+  }
+  const n = Math.round(FUN.bots);
+  while (BOTS.list.length < n) addBot();
+  while (BOTS.list.length > n) removeBot(BOTS.list[BOTS.list.length - 1]);
+  const hunting = mode === 'fly' && launchT <= 0;
+  for (const b of BOTS.list) { if (b.m === 'crash') botWreck(b, dt); else stepBot(b, dt, hunting); }
+}
 
 // ---- top speed: your best (this device) and the server's all-time board
 const TOPS = { best: +(LS.getItem('carrotTopSpeed') || 0), peak: 0, board: [], boardT: 0 };
@@ -3525,11 +3745,11 @@ const RANGES = {
   LAND: { maxSink: [5, 80], maxSpeed: [20, 200] }, LAUNCH: { minUp: [10, 150], maxUp: [20, 250], chargeTime: [0.1, 3] },
   GFX: { tod: 'tod', bloomStrength: [0, 2], bloomThreshold: [0.3, 2], quality: [0.4, 1.5], fovBase: [40, 100], fovSpeed: [0, 1], camDist: [0.5, 2.5], shake: [0, 2] },
   AUD: { master: [0, 1], wind: [0, 2], sfx: [0, 2], music: [0, 1] },
-  FUN: { thermal: [0, 60], sling: [0, 80], bounce: [0, 2], groundEffect: [0, 20], turbulence: [0, 3], draft: [0, 3], wind: [0, 25], windDir: [0, 360], gusts: [0, 3], canyonWind: [0, 2], timeScale: [0.2, 1.5] },
+  FUN: { thermal: [0, 60], sling: [0, 80], bounce: [0, 2], groundEffect: [0, 20], turbulence: [0, 3], draft: [0, 3], wind: [0, 25], windDir: [0, 360], gusts: [0, 3], canyonWind: [0, 2], timeScale: [0.2, 1.5], bots: [1, 5, 1], botSkill: [0.1, 1] },
 };
 const NICE = { tod: 'Time of day', sfx: 'Effects', quality: 'Resolution scale', fovBase: 'Field of view', fovSpeed: 'FOV widening w/ speed', camDist: 'Camera distance',
   slowmo: 'Bullet time on close calls', ghost: 'Ghost of best run', thermal: 'Thermal strength', sling: 'Slingshot boost (m/s)', bounce: 'Mushroom bounciness',
-  groundEffect: 'Ground-effect cushion', turbulence: 'Rough air near buildings', draft: 'Slipstream behind players', traffic: 'Traffic', autoRes: 'Auto resolution (keeps it smooth)', rain: 'Rain (K)', people: 'People on the sidewalks', pigeons: 'Pigeons in the park', hop: 'Rooftop Hop beacons', fireworks: 'Fireworks at night', wind: 'Wind speed (m/s)', windDir: 'Wind blows toward (deg, 0 = along the course)', gusts: 'Gustiness', canyonWind: 'Wind funnelling down streets', filmic: 'Filmic colour (tone mapping)', timeScale: 'Game speed', pauseInMenu: 'Pause while this menu is open', maxSink: 'Max sink rate to land (m/s)', maxSpeed: 'Max speed to land (m/s)',
+  groundEffect: 'Ground-effect cushion', turbulence: 'Rough air near buildings', draft: 'Slipstream behind players', traffic: 'Traffic', autoRes: 'Auto resolution (keeps it smooth)', rain: 'Rain (K)', people: 'People on the sidewalks', pigeons: 'Pigeons in the park', hop: 'Rooftop Hop beacons', fireworks: 'Fireworks at night', wind: 'Wind speed (m/s)', windDir: 'Wind blows toward (deg, 0 = along the course)', gusts: 'Gustiness', canyonWind: 'Wind funnelling down streets', filmic: 'Filmic colour (tone mapping)', timeScale: 'Game speed', bots: 'Sparring bots when on (B)', botSkill: 'Bot skill', pauseInMenu: 'Pause while this menu is open', maxSink: 'Max sink rate to land (m/s)', maxSpeed: 'Max speed to land (m/s)',
   minUp: 'Launch speed, tap (m/s)', maxUp: 'Launch speed, full charge (m/s)', chargeTime: 'Charge time (s)' };
 const nice = k => NICE[k] || k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 const fmtNum = v => Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 1 ? v.toFixed(2) : v.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
@@ -3544,7 +3764,7 @@ function buildTune() {
       const v = o[k], rg = RANGES[key]?.[k], at = `data-o="${key}" data-k="${k}"`;
       if (rg === 'tod') h += `<div class="row"><label>${nice(k)}</label><select ${at}>${TOD.map((t, i) => `<option value="${i}"${i === v ? ' selected' : ''}>${t.name}</option>`).join('')}</select></div>`;
       else if (typeof v === 'boolean') h += `<div class="row"><label>${nice(k)}</label><input type="checkbox" ${at}${v ? ' checked' : ''}></div>`;
-      else { const [mn, mx] = rg || [0, Math.max(1, Math.abs(v) * 3)]; h += `<div class="row"><label>${nice(k)}</label><input type="range" min="${mn}" max="${mx}" step="${(mx - mn) / 400}" value="${v}" ${at}><span class="v">${fmtNum(v)}</span></div>`; }
+      else { const [mn, mx, st] = rg || [0, Math.max(1, Math.abs(v) * 3)]; h += `<div class="row"><label>${nice(k)}</label><input type="range" min="${mn}" max="${mx}" step="${st ?? (mx - mn) / 400}" value="${v}" ${at}><span class="v">${fmtNum(v)}</span></div>`; }
     }
   }
   $('tune').innerHTML = h;
@@ -4285,7 +4505,7 @@ function physicsStep(dt) {
   }
 
   if (mode === 'fly' || mode === 'ground' || mode === 'slide' || mode === 'crash') funAny(dt);
-  if (mode !== 'menu') { stepWeapons(dt, inp); trackTopSpeed(); }
+  if (mode !== 'menu') { stepBots(dt); stepWeapons(dt, inp); trackTopSpeed(); }
 
   // body acceleration -> what the body "feels"
   _a.copy(P.vel).sub(P.prevVel).multiplyScalar(1 / dt);
@@ -4397,13 +4617,13 @@ function fmt(t) { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s
 const _proj = new V3();
 let listT = 0;
 function updatePlayerList() {
-  if (!NET.id) { $('players').innerHTML = ''; $('net').textContent = active ? NET.status : ''; return; }
+  if (!NET.id && !BOTS.list.length) { $('players').innerHTML = ''; $('net').textContent = active ? NET.status : ''; return; }
   const dot = i => `<span style="color:#${new THREE.Color(PLAYER_COLORS[i % PLAYER_COLORS.length]).getHexString()}">●</span>`;
   const rows = [{ name: myName, ring: nextRing, best: bestTime, color: me.colorIndex, me: true, ch: myChar, sc: STY.score, k: WPN.kills },
-    ...[...NET.remotes.values()].map(r => ({ name: r.name, ring: r.ring || 0, best: r.best, color: r.color, ch: r.char, sc: r.sc, k: r.k }))];
+    ...[...NET.remotes.values()].map(r => ({ name: r.name, ring: r.bot ? -1 : r.ring || 0, best: r.best, color: r.color, ch: r.char, sc: r.sc, k: r.k, bot: r.bot, hp: r.hp }))];
   rows.sort((a, b) => b.ring - a.ring);
-  $('players').innerHTML = rows.map(r => `<div class="${r.me ? 'me' : ''}">${dot(r.color)} ${(CHARS[r.ch] || CHARS.carrot).emoji} ${esc(r.name)} · ring ${Math.min(r.ring, rings.length)}/${rings.length}${r.best ? ' · best ' + fmt(r.best) : ''}${r.sc ? ' · ★' + r.sc : ''}${r.k ? ' · ✈' + r.k : ''}</div>`).join('');
-  $('net').textContent = `${NET.remotes.size + 1} online · G = race everyone`;
+  $('players').innerHTML = rows.map(r => `<div class="${r.me ? 'me' : ''}">${dot(r.color)} ${(CHARS[r.ch] || CHARS.carrot).emoji} ${esc(r.name)}${r.bot ? ` · ${Math.round(r.hp)}%` : ` · ring ${Math.min(r.ring, rings.length)}/${rings.length}`}${r.best ? ' · best ' + fmt(r.best) : ''}${r.sc ? ' · ★' + r.sc : ''}${r.k ? ' · ✈' + r.k : ''}</div>`).join('');
+  $('net').textContent = NET.id ? `${humans() + 1} online · G = race everyone` : (active ? NET.status : '');
 }
 function updateHUD(dt) {
   $('time').textContent = fmt(raceTime);
@@ -4472,7 +4692,7 @@ const profEMA = (k, v) => { PROF[k] += (v - PROF[k]) * 0.05; };
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); if (now - last < 400) profEMA('frame', Math.min(now - last, 60)); last = now;
   autoRes(dt);
-  for (const r of NET.remotes.values()) { sampleRemote(r, now - INTERP_MS); r.accS.lerp(r.acc, 0.15); }
+  for (const r of NET.remotes.values()) { if (!r.bot) sampleRemote(r, now - INTERP_MS); r.accS.lerp(r.acc, 0.15); }
   // bullet time eases in/out; the tuning menu can pause the game
   if (slowT > 0) slowT -= dt;
   timeScale += ((slowT > 0 ? 0.3 : 1) - timeScale) * damp(slowT > 0 ? 14 : 4, dt);
@@ -4523,7 +4743,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, TOPS, GYRO, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

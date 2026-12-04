@@ -362,7 +362,7 @@ const STAT1 = { thrust: 1, drag: 1, lift: 1, roll: 1, pitch: 1, regen: 1, tough:
 const GFX = { tod: 0, bloom: true, bloomStrength: 0.55, bloomThreshold: 0.92, shadows: true, quality: 1, fovBase: 64, fovSpeed: 0.38,
               camDist: 1, shake: 1, streaks: true, trails: true, clouds: true, minimap: true, vignette: true, autoRes: true, rain: false, traffic: true, people: true, pigeons: true, filmic: true, gyro: true };
 const AUD = { master: 0.8, wind: 1, sfx: 1, music: 0.35 };
-const FUN = { slowmo: true, ghost: true, thermal: 26, sling: 30, bounce: 1.05, groundEffect: 6, turbulence: 1, draft: 1, wind: 5, windDir: 270, gusts: 1, canyonWind: 1, hop: true, fireworks: true, timeScale: 1, pauseInMenu: true, bots: 2, botSkill: 0.6 };
+const FUN = { slowmo: true, ghost: true, thermal: 26, sling: 30, bounce: 1.05, groundEffect: 6, turbulence: 1, draft: 1, wind: 5, windDir: 270, gusts: 1, canyonWind: 1, hop: true, fireworks: true, timeScale: 1, pauseInMenu: true, bots: 2, botSkill: 0.6, aimAssist: true };
 const LAKE = { x: 230, z: -250, r: 125 };
 const overLake = p => (p.x - LAKE.x) ** 2 + (p.z - LAKE.z) ** 2 < LAKE.r * LAKE.r;
 
@@ -2707,6 +2707,7 @@ function funFly(dt, inp) {
     P.vel.addScaledVector(_tmp.copy(P.vel).normalize(), PHYS.drag * P.speed * P.speed * 0.45 * draft * FUN.draft * dt);
     if ((STY.draftT = (STY.draftT || 0) + dt * draft) > 1.5) { STY.draftT = 0; addStyle(60, 'SLIPSTREAM', '#9fe8ff'); }
   }
+  slipTrack(draft, dt);
   // close calls: counted once you are clear (so only if you survived); very close = bullet time
   if (P.speed > 40) {
     const d = dObs;
@@ -2742,30 +2743,11 @@ const WCFG = { peaSpeed: 340, peaRate: 11, peaHeat: 0.06, peaCool: 0.36, peaLife
 const KS = { t: 0, n: 0, streak: 0 };      // multi-kill window and kills since you last went down
 // whoever last shot you down is your nemesis: marked with a skull, and shooting them down pays a REVENGE bonus
 const NEM = { id: 0 };
-// slipstream: tuck in close behind a rival (4-35 m, right on their tail, both flying the same way) and their wake
-// tows you along, up to +9 m/s². Holding it scores when you pull out; 5 s unlocks Drafter.
-const SLIP = { t: 0, k: 0 }, _sl = new V3(), _sl2 = new V3();
-function slipstream(dt) {
-  let best = 0;
-  const sp = P.vel.length();
-  if (sp > 25) {
-    _sl.copy(P.vel).divideScalar(sp);
-    for (const r of NET.remotes.values()) {
-      if (!r.ready || r.m !== 'fly' || r.dead) continue;
-      _sl2.copy(r.pos).sub(P.pos); const d = _sl2.length(); if (d < 4 || d > 35) continue;
-      const ahead = _sl2.dot(_sl) / d; if (ahead < 0.95) continue;                     // right in front of you
-      const rv = r.vel.length(); if (rv < 20 || r.vel.dot(_sl) / rv < 0.85) continue;    // and flying your way
-      best = Math.max(best, (1 - d / 35) * 0.6 + (ahead - 0.95) * 8);
-    }
-  }
-  SLIP.k = Math.min(1, best);
-  if (best > 0) {
-    P.vel.addScaledVector(_sl, 9 * Math.min(1, best + 0.3) * dt);
-    if ((SLIP.t += dt) >= 5 && SLIP.t - dt < 5) unlock('draft');
-  } else if (SLIP.t > 0) {
-    if (SLIP.t > 1.5) addStyle(Math.round(SLIP.t * 60), 'SLIPSTREAM ' + SLIP.t.toFixed(1) + ' s', '#9fe8ff');
-    SLIP.t = 0;
-  }
+// slipstream timer for the HUD label and the Drafter achievement (5 s); the tow itself is the draft in funFly
+const SLIP = { t: 0, k: 0 };
+function slipTrack(draft, dt) {
+  SLIP.k = draft;
+  if (draft > 0.02 && mode === 'fly') { if ((SLIP.t += dt) >= 5 && SLIP.t - dt < 5) unlock('draft'); } else SLIP.t = 0;
 }
 // trick kills: how you shot them down pays extra
 const _kb = new V3();
@@ -2802,8 +2784,23 @@ const segD2 = (a, b, c) => {                 // squared distance from point c to
   _wv.subVectors(b, a); const l2 = _wv.lengthSq(); const t = l2 > 0 ? clamp(_mt.subVectors(c, a).dot(_wv) / l2, 0, 1) : 0;
   return _mt.copy(a).addScaledVector(_wv, t).distanceToSquared(c);
 };
+// touch aim assist: on a phone, a pea fired within ~3° of a rival's lead point bends onto it (steering a jet with a
+// thumb is hard enough). Off in the tuning menu; mouse and keyboard never get it.
+const _aa = new V3(), _ab = new V3();
+function assistDir(pos, dir, vel) {
+  let best = 0.9985, hit = false;
+  for (const r of NET.remotes.values()) {
+    if (!r.ready || r.m !== 'fly' || r.dead) continue;
+    _aa.copy(r.pos).sub(pos); const d = _aa.length(); if (d > 550 || d < 8) continue;
+    const t = d / WCFG.peaSpeed; _aa.addScaledVector(r.vel, t).addScaledVector(vel, -t);
+    const L = _aa.length(), c = _aa.dot(dir) / L;
+    if (c > best) { best = c; _ab.copy(_aa).divideScalar(L); hit = true; }
+  }
+  if (hit) dir.lerp(_ab, 0.85).normalize();
+}
 function firePea(pos, q, vel, mine, owner) {
   _wf.set(0, 0, -1).applyQuaternion(q); _wr.set((WPN.side = -WPN.side) * 0.55, -0.2, 0).applyQuaternion(q);
+  if (mine && FUN.aimAssist && TOUCH.on) assistDir(pos, _wf, vel);
   const j = 0.006, p = new V3().copy(pos).addScaledVector(_wf, 1.6).add(_wr);
   const v = new V3(_wf.x + (Math.random() - 0.5) * j, _wf.y + (Math.random() - 0.5) * j, _wf.z + (Math.random() - 0.5) * j).multiplyScalar(WCFG.peaSpeed).add(vel);
   WPN.shots.push({ p, v, life: WCFG.peaLife, mine, owner, near: false });
@@ -4144,7 +4141,7 @@ const RANGES = {
 };
 const NICE = { tod: 'Time of day', sfx: 'Effects', quality: 'Resolution scale', fovBase: 'Field of view', fovSpeed: 'FOV widening w/ speed', camDist: 'Camera distance',
   slowmo: 'Bullet time on close calls', ghost: 'Ghost of best run', thermal: 'Thermal strength', sling: 'Slingshot boost (m/s)', bounce: 'Mushroom bounciness',
-  groundEffect: 'Ground-effect cushion', turbulence: 'Rough air near buildings', draft: 'Slipstream behind players', traffic: 'Traffic', autoRes: 'Auto resolution (keeps it smooth)', rain: 'Rain (K)', people: 'People on the sidewalks', pigeons: 'Pigeons in the park', hop: 'Rooftop Hop beacons', fireworks: 'Fireworks at night', wind: 'Wind speed (m/s)', windDir: 'Wind blows toward (deg, 0 = along the course)', gusts: 'Gustiness', canyonWind: 'Wind funnelling down streets', filmic: 'Filmic colour (tone mapping)', timeScale: 'Game speed', bots: 'Sparring bots when on (B)', botSkill: 'Bot skill', pauseInMenu: 'Pause while this menu is open', maxSink: 'Max sink rate to land (m/s)', maxSpeed: 'Max speed to land (m/s)',
+  groundEffect: 'Ground-effect cushion', turbulence: 'Rough air near buildings', draft: 'Slipstream behind players', traffic: 'Traffic', autoRes: 'Auto resolution (keeps it smooth)', rain: 'Rain (K)', people: 'People on the sidewalks', pigeons: 'Pigeons in the park', hop: 'Rooftop Hop beacons', fireworks: 'Fireworks at night', wind: 'Wind speed (m/s)', windDir: 'Wind blows toward (deg, 0 = along the course)', gusts: 'Gustiness', canyonWind: 'Wind funnelling down streets', filmic: 'Filmic colour (tone mapping)', timeScale: 'Game speed', bots: 'Sparring bots when on (B)', botSkill: 'Bot skill', aimAssist: 'Aim assist on touch screens', pauseInMenu: 'Pause while this menu is open', maxSink: 'Max sink rate to land (m/s)', maxSpeed: 'Max speed to land (m/s)',
   minUp: 'Launch speed, tap (m/s)', maxUp: 'Launch speed, full charge (m/s)', chargeTime: 'Charge time (s)' };
 const nice = k => NICE[k] || k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 const fmtNum = v => Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 1 ? v.toFixed(2) : v.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
@@ -4769,7 +4766,7 @@ function physicsStep(dt) {
     launchT = Math.max(0, launchT - dt);
     windT += dt; P.wind = windAt(P.pos, windT, P.wind || new V3());
     stepFlight(P, barrelRoll(inp, dt), dt);
-    funFly(dt, inp); slipstream(dt);
+    funFly(dt, inp);
     if (!finished) {
       const g = rings[nextRing];
       if (g && passedRing(g, P.prevPos, P.pos)) {
@@ -5156,7 +5153,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, TOUCH, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

@@ -2579,7 +2579,7 @@ const ACH = [
   ['photo', '📷', 'Paparazzi', 'Snap a photo in photo mode (P)'],
   ['train', '🚝', 'Train Surfer', 'Land on the roof of the sky train'], ['commuter', '🎫', 'Commuter', 'Ride the sky train for a whole minute'],
   ['mindgap', '🚧', 'Mind the Gap', 'Get hit by the sky train'], ['balloon', '🎈', 'Balloon Hopper', 'Bounce across 3 hot-air balloons in a row'],
-  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
+  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['golden', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
 ];
 const ACH_GOT = new Set((() => { try { return JSON.parse(LS.getItem('carrotAch') || '[]'); } catch { return []; } })());
 let achT = 0;
@@ -3136,7 +3136,7 @@ function drawIndicators(dt) {
   for (const r of NET.remotes.values()) {
     if (!r.ready || r.dead || r.m === 'crash') continue;
     const d2 = r.pos.distanceToSquared(P.pos), nem = r.id === NEM.id;
-    if (d2 < 1800 * 1800 || nem) items.push({ d2: nem ? Math.min(d2, 1) : d2, dist: Math.sqrt(d2), p: r.pos, col: nem ? '#ff4a6a' : r.bot ? '#ffa040' : '#5fe6ff', lk: r.id === WPN.lock, nem });
+    if (d2 < 1800 * 1800 || nem) items.push({ d2: nem ? Math.min(d2, 1) : d2, dist: Math.sqrt(d2), p: r.pos, col: nem ? '#ff4a6a' : r.runner ? '#ffd24a' : r.bot ? '#ffa040' : '#5fe6ff', lk: r.id === WPN.lock, nem });
   }
   for (const m of WPN.missiles) if (m.to && m.to === me) items.push({ d2: 0, p: m.p, col: '#ff3a2a', msl: true });
   for (const L of LOOT.items) if (L.on) { const d2 = L.pos.distanceToSquared(P.pos); if (d2 < 1800 * 1800) items.push({ d2, p: L.pos, col: LOOT_KIND[L.kind].css }); }
@@ -3182,7 +3182,7 @@ const botSkill = () => Math.min(1, FUN.botSkill + 0.06 * (BOTS.wave - 1));
 // Every fifth wave it is a BOSS instead: twice the size, sharper still, takes a quarter damage, fires chilis twice as
 // often, has its health bar across the top of the screen, and drops three crates when it goes down.
 const skillOf = b => Math.min(1, botSkill() + (b.boss ? 0.35 : b.ace ? 0.25 : 0));
-const armorOf = b => (b.boss ? 0.25 : b.ace ? 0.5 : 1);
+const armorOf = b => (b.runner ? 1.6 : b.boss ? 0.25 : b.ace ? 0.5 : 1);
 function setBotName(b, name) {
   scene.remove(b.tag); b.tag.material.map.dispose(); b.tag.material.dispose();
   b.tag = makeTag(name, b.color); b.tag.visible = false; b.name = name;
@@ -3200,17 +3200,36 @@ const waveSize = () => Math.min(6, Math.round(FUN.bots) + BOTS.wave - 1);
 const BINP = { pitch: 0, roll: 0, yaw: 0, throttleUp: true, brake: false, boost: false };
 const _jt = new V3(), _jd = new V3(), _jl = new V3(), _jv = new V3(), _jq = new Q();
 const humans = () => { let n = 0; for (const r of NET.remotes.values()) if (!r.bot) n++; return n; };
-function addBot() {
+function newBot(prefix = '🤖 ') {
   const id = -(++BOTS.seq), taken = new Set([myChar, ...BOTS.list.map(b => b.char)]);
   const pool = Object.keys(CHARS).filter(k => !taken.has(k)), char = pool[Math.floor(Math.random() * pool.length)] || 'carrot';
   const color = (me.colorIndex + 1 + BOTS.seq % (PLAYER_COLORS.length - 1)) % PLAYER_COLORS.length;
   const base = BOT_NAMES[(BOTS.seq - 1) % BOT_NAMES.length];
-  addRemote({ id, name: '🤖 ' + base, color, char });
+  addRemote({ id, name: prefix + base, color, char });
   const b = NET.remotes.get(id), F = makeFlightState(); b.base = base;
   F.pos = b.pos; F.q = b.q; F.vel = b.vel; F.stats = statsOf(char);       // the flight model moves the bot's own vectors
   Object.assign(b, { bot: true, F, k: 0, hp: 100, m: 'crash', ready: false, prev: new V3(),
     ai: { t: 0.6 + BOTS.list.length * 1.8, wreck: 0, av: new V3(), ev: new V3(), wp: new V3() } });
-  BOTS.list.push(b);
+  return b;
+}
+function addBot() { BOTS.list.push(newBot()); }
+// the GOLDEN RUNNER: from wave 2, now and then a shiny bot streaks through the wave. It never fights, only runs from
+// you, and gets away after 30 s. Catch it for +1200 and a power-up crate. It doesn't count toward clearing the wave.
+function spawnRunner() {
+  if (BOTS.run) return;
+  const b = newBot('🪙 GOLDEN '); b.runner = true; b.ai.t = 2.5; b.ai.life = 30;
+  const M = b.C.mats;
+  M.carrot.color.setHex(0xffd24a); M.carrot.metalness = 0.35; M.carrot.roughness = 0.3; M.carrot.emissive.setHex(0x3a2800);
+  M.limb.color.setHex(0xffc030); M.limb.emissive.setHex(0x3a2800); M.cape.color.setHex(0xfff0a0);
+  BOTS.run = b; popup('🪙 A GOLDEN RUNNER! CATCH IT', '#ffd24a');
+}
+function dropRunner() { const R = BOTS.run; if (!R) return; if (WPN.lock === R.id) { WPN.lock = 0; WPN.lockT = 0; } removeRemote(R.id); BOTS.run = null; }
+function stepRunner(dt, hunting) {
+  const R = BOTS.run; if (!R) return;
+  if (R.m === 'crash') { botWreck(R, dt); if (R.dead && !R.ready) dropRunner(); return; }
+  stepBot(R, dt, hunting);
+  if (Math.random() < dt * 40) { _pc.setHex(0xffd24a).multiplyScalar(2.5); sparks.emit(R.pos, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, _pc, 0.7, 0.14); }
+  if ((R.ai.life -= dt) <= 0) { popup('THE GOLDEN RUNNER GOT AWAY', '#c9a040'); dropRunner(); }
 }
 function removeBot(b) {
   removeRemote(b.id); BOTS.list.splice(BOTS.list.indexOf(b), 1);
@@ -3218,7 +3237,7 @@ function removeBot(b) {
 }
 function setBots(on) {
   BOTS.on = on; BOTS.wave = 1; BOTS.breakT = 0;
-  if (!on) { while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]); clearLoot(); } else { assignAces(); waveStats(); }
+  if (!on) { while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]); clearLoot(); dropRunner(); } else { assignAces(); waveStats(); }
   const n = waveSize();
   showMsg(on ? `WAVE 1: ${n} sparring bot${n > 1 ? 's' : ''} incoming!\n${TOUCH.on ? 'Tap 🤖' : 'B'} sends them home` : 'Bots sent home', 1.8);
   document.querySelector('#tsmall [data-a=bots]')?.classList.toggle('on', on);
@@ -3328,13 +3347,14 @@ function botDown(b, byMe, kind) {
   b.F.omega.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(9);
   burst(b.pos, 100, 28, FIRE, 0.7, 1.3); boom(0.5 * clamp(1 - b.pos.distanceTo(P.pos) / 400, 0.05, 1));
   if (WPN.lock === b.id) { WPN.lock = 0; WPN.lockT = 0; }
-  const nm = b.name.replace(/^(🤖|★ ACE|👑 BOSS) /, '').toUpperCase();
+  const nm = b.name.replace(/^(🤖|★ ACE|👑 BOSS|🪙 GOLDEN) /, '').toUpperCase();
   if (byMe) {
     WPN.kills++; addStyle(b.boss ? 3000 : b.ace ? 1500 : 400, (b.boss ? 'BOSS DOWN: ' : b.ace ? 'ACE DOWN: ' : 'SHOT DOWN ') + nm, b.ace || b.boss ? '#ffd24a' : '#ff5a3a'); sfx.trick();
     if (WPN.kills >= 3) unlock('ace'); if (b.ace) unlock('acebot'); if (b.boss) unlock('boss'); onKill();
     if (b.id === NEM.id) revenge(nm);
     killBonus(b.pos);
     if (b.boss) { ['storm', 'shield', 'supply'].forEach((k, j) => dropLoot(b.pos.clone().add(_jt.set((j - 1) * 9, 2, 0)), k)); burst(b.pos, 160, 40, FIRE, 0.9, 1.8); boom(1); kick(0.5); }
+    else if (b.runner) { addStyle(1200, 'GOLDEN RUNNER CAUGHT', '#ffd24a'); unlock('golden'); dropLoot(b.pos, Math.random() < 0.5 ? 'storm' : 'shield'); burst(b.pos, 90, 26, [0xffd24a, 0xfff0a0, 0xffffff], 0.6, 1.2); }
     else if (b.ace || Math.random() < 0.5) dropLoot(b.pos, lootKind());
   }
   else if (mode === 'fly' && b.pos.distanceTo(P.pos) < 600) addStyle(200, 'OUTFLEW ' + nm, '#ffb04a');
@@ -3361,11 +3381,13 @@ function stepBot(b, dt, hunting) {
   if (A.think <= 0) { A.think = 0.1; botSense(b); }
   if (A.jT <= 0) { A.jT = 0.5 + Math.random() * 0.7; const j = (1 - sk) * 0.045 + 0.003; A.jx = (Math.random() - 0.5) * 2 * j; A.jy = (Math.random() - 0.5) * 2 * j; }
   _jt.copy(P.pos).sub(b.pos); const dist = _jt.length();
-  const engage = hunting && A.cool <= 0 && dist < 1500;
+  const engage = hunting && A.cool <= 0 && dist < 1500 && !b.runner;
   let aiming = false;
   if (A.avoid > 0) _jd.copy(A.av);
   else if (A.evade > 0) _jd.copy(A.ev);
-  else if (engage) {
+  else if (b.runner && dist < 800) {                                   // the golden runner: away from you, weaving
+    _jd.copy(_jt).multiplyScalar(-1 / Math.max(dist, 1)); _jd.x += Math.sin(performance.now() / 650) * 0.4; _jd.y += 0.06;
+  } else if (engage) {
     // lead pursuit: where you'll be when its peas get there (they fly at its speed plus theirs, and drop a little)
     const tl = Math.min(1.6, dist / WCFG.peaSpeed);
     _jd.copy(_jt).addScaledVector(P.vel, tl).addScaledVector(b.vel, -tl).normalize();
@@ -3383,7 +3405,7 @@ function stepBot(b, dt, hunting) {
   const sp = b.vel.length();
   BINP.throttleUp = true;
   BINP.brake = aiming && dist < 120 && _jt.dot(b.vel) > 0 && sp > P.speed + 10;         // don't overshoot you
-  BINP.boost = !BINP.brake && F.boost > 0.2 && ((engage && dist > 500) || A.evade > 0 || A.avoid > 0 || sp < 45);
+  BINP.boost = !BINP.brake && F.boost > 0.2 && ((engage && dist > 500) || A.evade > 0 || A.avoid > 0 || sp < 45 || (b.runner && dist < 350));
   stepFlight(F, BINP, dt);
   b.acc.copy(b.vel).sub(b.prev).multiplyScalar(1 / dt); b.prev.copy(b.vel);
   b.th = F.throttle; b.bo = F.boosting; b.br = BINP.brake; b.l = F.lift; b.inp.pitch = BINP.pitch; b.inp.roll = BINP.roll;
@@ -3490,6 +3512,7 @@ function stepBots(dt) {
       const lead = assignAces(); waveStats();
       const tail = !lead ? '' : lead.boss ? '\n👑 BOSS ' + lead.base.toUpperCase() + ' IS HERE' : '\n★ ACE ' + lead.base.toUpperCase() + ' LEADS THEM';
       showMsg(`WAVE ${BOTS.wave}: ${lead?.boss ? 'BOSS WAVE' : n + ' BOTS'}${tail}`, lead ? 2.8 : 2); sfx.combo();
+      if (BOTS.wave >= 2 && Math.random() < 0.35) spawnRunner();
     }
   } else {
     const n = waveSize();
@@ -3499,6 +3522,7 @@ function stepBots(dt) {
   }
   const hunting = mode === 'fly' && launchT <= 0;
   for (const b of BOTS.list) { if (b.m === 'crash') botWreck(b, dt); else stepBot(b, dt, hunting); }
+  stepRunner(dt, hunting);
 }
 
 // ---- top speed: your best (this device) and the server's all-time board
@@ -5132,7 +5156,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

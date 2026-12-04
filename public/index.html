@@ -193,7 +193,7 @@
     <b>W</b> throttle up &nbsp; <b>S</b> air brake<br>
     <b>A / D</b> rudder (yaw) &nbsp; <b>SHIFT</b> boost &nbsp; <b>SPACE</b> barrel roll<br>
     <b>CLICK / F</b> pea cannon &nbsp; <b>E / RIGHT-CLICK</b> chili missile<br>
-    <b>X</b> popcorn flares &nbsp; <b>L</b> top-speed board &nbsp; <b>B</b> sparring bots<br>
+    <b>X</b> popcorn flares &nbsp; <b>L</b> top-speed board &nbsp; <b>B</b> sparring bots (clear a wave: <b>1 2 3</b> picks a perk; kill streaks of 3, 5 and 8 pay out)<br>
     <b>C</b> camera &nbsp; <b>I</b> invert pitch &nbsp; <b>R</b> restart<br>
     <b>G</b> start a race for everyone (3-2-1)<br>
     <b>Land:</b> slow down (S) and touch down gently<br>
@@ -3731,7 +3731,8 @@ function sessionCard() {
   $('sumcard').innerHTML = '<h3>🤖 SPARRING SESSION</h3>' + row('Waves cleared', S.w) + row('Bots shot down', S.k) +
     (S.ace || S.boss || S.gold ? row('Aces · bosses · golden', `${S.ace} · ${S.boss} · ${S.gold}`) : '') +
     (fired ? row('Accuracy', `${Math.round(100 * hit / fired)}% (${hit}/${fired})`) : '') +
-    row('Best streak', S.st) + row('Time', `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`) +
+    row('Best streak', S.st) +
+    (Object.keys(PERK.lv).length ? row('Perks', Object.keys(PERK.lv).map(k => PERKS[k].i + roman(PERK.lv[k])).join(' ')) : '') + row('Time', `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`) +
     `<div class="best">${nb ? (best ? 'NEW BEST SESSION!' : 'First session logged') : 'Best session: ' + best + ' kills'}</div>`;
   $('sumcard').classList.add('on'); clearTimeout(sumT); sumT = setTimeout(() => $('sumcard').classList.remove('on'), 6500);
   return true;

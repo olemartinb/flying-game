@@ -1410,6 +1410,7 @@ const SHARED = {
   floret2: new THREE.MeshStandardMaterial({ color: 0x3f8a32, roughness: 1, flatShading: true }),
 };
 const PLAYER_COLORS = [0xd62828, 0x2563eb, 0x16a34a, 0x9333ea, 0xf59e0b, 0x0ea5e9];   // capes, name tags, map dots
+const PLAYER_CSS = PLAYER_COLORS.map(c => '#' + c.toString(16).padStart(6, '0'));
 // real carrots come in all of these
 const CARROT_COLORS = [0xee7a1c, 0x7a2f8f, 0xf0bb2a, 0xefe3c4, 0xd8402a, 0x3f8fe0];
 // WHITE (a plain white colour) is defined with the city facades
@@ -3268,12 +3269,15 @@ const who = (name, c) => `<b style="color:${c}">${esc(name)}</b>`;
 const ME_TAG = () => who(myName || 'You', '#ffe04a');
 const WICON = w => (w === 'msl' ? ' 🌶 ' : w === 'pea' ? ' 🟢 ' : ' ✈ ');
 function feed(html) { FEED.list.push({ html, t: 6 }); if (FEED.list.length > 5) FEED.list.shift(); drawFeed(); }
-function drawFeed() { FEED.el.innerHTML = FEED.list.map(e => `<div style="opacity:${Math.min(1, e.t).toFixed(2)}">${e.html}</div>`).join(''); }
+function drawFeed() { FEED.el.innerHTML = FEED.list.map(e => `<div style="opacity:${Math.min(1, e.t).toFixed(2)}">${e.html}</div>`).join(''); FEED.n = FEED.list.length; }
 function stepFeed(dt) {
   CHAT.t = Math.max(0, CHAT.t - dt);
   if (!FEED.list.length) return;
   let fade = false; for (const e of FEED.list) { e.t -= dt; if (e.t < 1) fade = true; }
-  if (fade) { FEED.list = FEED.list.filter(e => e.t > 0); drawFeed(); }
+  if (!fade) return;
+  const n = FEED.list.length; FEED.list = FEED.list.filter(e => e.t > 0);
+  if (FEED.list.length !== n || FEED.el.children.length !== FEED.list.length) { drawFeed(); return; }
+  FEED.list.forEach((e, i) => { const d = FEED.el.children[i]; if (e.t < 1 && !d._f) { d._f = 1; d.style.transition = 'opacity ' + e.t.toFixed(2) + 's linear'; d.style.opacity = '0'; } });   // the browser fades it
 }
 // what a bot says after it gets you
 const QUIPS = ['Lettuce pray for you.', 'Turnip for what!', 'You got peeled!', 'Beet you to it!', 'Kale-d it!', 'Peas out!',
@@ -4572,7 +4576,7 @@ function drawMap(dt) {
   if (FUN.hop && HOP.i >= 0) { const [hx, , hz] = ROOF.heli[HOP.i]; g.strokeStyle = '#5fe6ff'; g.lineWidth = 2.5; g.beginPath(); g.arc(X(hx), Y(hz), 6 + Math.sin(performance.now() / 150) * 1.5, 0, PI * 2); g.stroke(); }
   if (GH.C?.group.visible) { g.fillStyle = '#7fe8ff'; g.beginPath(); g.arc(X(GH.C.group.position.x), Y(GH.C.group.position.z), 3.5, 0, PI * 2); g.fill(); }
   for (const r of NET.remotes.values()) if (r.ready) {
-    g.fillStyle = '#' + new THREE.Color(PLAYER_COLORS[r.color % PLAYER_COLORS.length]).getHexString();
+    g.fillStyle = PLAYER_CSS[r.color % PLAYER_CSS.length];
     g.beginPath(); g.arc(X(r.pos.x), Y(r.pos.z), 4.5, 0, PI * 2); g.fill();
   }
   g.restore();
@@ -5355,13 +5359,14 @@ function fmt(t) { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s
 const _proj = new V3();
 let listT = 0;
 function updatePlayerList() {
-  if (!NET.id && !BOTS.list.length) { $('players').innerHTML = ''; $('net').textContent = active ? NET.status : ''; return; }
-  const dot = i => `<span style="color:#${new THREE.Color(PLAYER_COLORS[i % PLAYER_COLORS.length]).getHexString()}">●</span>`;
+  if (!NET.id && !BOTS.list.length) { const pl = $('players'); if (pl._h !== '') { pl._h = ''; pl.innerHTML = ''; } $('net').textContent = active ? NET.status : ''; return; }
+  const dot = i => `<span style="color:${PLAYER_CSS[i % PLAYER_CSS.length]}">●</span>`;
   const rows = [{ name: myName, ring: nextRing, best: bestTime, color: me.colorIndex, me: true, ch: myChar, sc: STY.score, k: WPN.kills },
     ...[...NET.remotes.values()].map(r => ({ name: r.name, ring: r.bot ? -1 : r.ring || 0, best: r.best, color: r.color, ch: r.char, sc: r.sc, k: r.k, bot: r.bot, hp: r.hp }))];
   rows.sort((a, b) => b.ring - a.ring);
   const up = BOTS.list.filter(b => !b.dead).length;
-  $('players').innerHTML = (BOTS.on ? `<div>🤖 Wave ${BOTS.wave} · ${up}/${BOTS.list.length} up${BOTS.mod ? ' · ' + MODS[BOTS.mod].i + ' ' + MODS[BOTS.mod].n : ''}${BOTS.best ? ' · best ' + BOTS.best : ''}${Object.keys(PERK.lv).length ? '<br>' + Object.keys(PERK.lv).map(k => PERKS[k].i + roman(PERK.lv[k])).join(' ') : ''}</div>` : '') + rows.map(r => `<div class="${r.me ? 'me' : ''}">${dot(r.color)} ${(CHARS[r.ch] || CHARS.carrot).emoji} ${esc(r.name)}${r.bot ? ` · ${Math.round(r.hp)}%` : ` · ring ${Math.min(r.ring, rings.length)}/${rings.length}`}${r.best ? ' · best ' + fmt(r.best) : ''}${r.sc ? ' · ★' + r.sc : ''}${r.k ? ' · ✈' + r.k : ''}</div>`).join('');
+  const html = (BOTS.on ? `<div>🤖 Wave ${BOTS.wave} · ${up}/${BOTS.list.length} up${BOTS.mod ? ' · ' + MODS[BOTS.mod].i + ' ' + MODS[BOTS.mod].n : ''}${BOTS.best ? ' · best ' + BOTS.best : ''}${Object.keys(PERK.lv).length ? '<br>' + Object.keys(PERK.lv).map(k => PERKS[k].i + roman(PERK.lv[k])).join(' ') : ''}</div>` : '') + rows.map(r => `<div class="${r.me ? 'me' : ''}">${dot(r.color)} ${(CHARS[r.ch] || CHARS.carrot).emoji} ${esc(r.name)}${r.bot ? ` · ${Math.round(r.hp)}%` : ` · ring ${Math.min(r.ring, rings.length)}/${rings.length}`}${r.best ? ' · best ' + fmt(r.best) : ''}${r.sc ? ' · ★' + r.sc : ''}${r.k ? ' · ✈' + r.k : ''}</div>`).join('');
+  const pl = $('players'); if (pl._h !== html) { pl._h = html; pl.innerHTML = html; }
   $('net').textContent = NET.id ? `${humans() + 1} online · G = race everyone` : (active ? NET.status : '');
 }
 // HUD writes go through a cache, so the DOM (and the style recalc behind it) is touched only when a value really

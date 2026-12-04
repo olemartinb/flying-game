@@ -2573,9 +2573,22 @@ function applyAudio() {
   audio.sfx.gain.setTargetAtTime(AUD.sfx, t, 0.03); audio.music.gain.setTargetAtTime(AUD.music * 0.5, t, 0.03);
 }
 // a tiny chiptune loop (C - G - Am - F): bass, arpeggio, hats. It picks up a filter sweep as you go faster.
+// how hot the fight is, 0..1: a chili after you or a lock on you is full heat, a boss alive is full heat,
+// otherwise it grows as the nearest rival closes inside 1.4 km
+const MUS = { int: 0, boss: false };
+function musicHeat() {
+  MUS.boss = !!(BOTS.on && BOTS.list.some(b => b.boss && !b.dead));
+  if (mode !== 'fly' && mode !== 'crash') return 0;
+  if (WPN.warn > 0 || WPN.lockedT > 0 || MUS.boss) return 1;
+  let near = 1e12;
+  for (const r of NET.remotes.values()) if (r.ready && !r.dead && r.m === 'fly') near = Math.min(near, r.pos.distanceToSquared(P.pos));
+  return clamp(1.4 - Math.sqrt(near) / 1000, 0, 0.85);
+}
 function startMusic() {
   const ctx = audio.ctx, mtof = m => 440 * 2 ** ((m - 69) / 12), sp = 60 / 132 / 4;
   const prog = [[48, 55, 60, 64], [43, 50, 55, 59], [45, 52, 57, 60], [41, 48, 53, 57]];
+  const bossProg = [[45, 52, 57, 60], [41, 48, 53, 57], [43, 50, 55, 59], [40, 47, 52, 56]];    // Am F G E: trouble
+  let cur = prog;
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800; lp.connect(audio.music); audio.musicLP = lp;
   const note = (type, f, t, dur, vol, dest = lp) => {
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f;
@@ -2584,12 +2597,22 @@ function startMusic() {
   };
   const hat = (t, vol) => { const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); n.buffer = audio.noise; f.type = 'highpass'; f.frequency.value = 7000;
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05); n.connect(f).connect(g).connect(audio.music); n.start(t, Math.random()); n.stop(t + 0.06); };
+  const kickDrum = (t, vol) => { const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22); o.connect(g).connect(audio.music); o.start(t); o.stop(t + 0.25); };
+  const snare = (t, vol) => { const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); n.buffer = audio.noise; f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.7;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14); n.connect(f).connect(g).connect(audio.music); n.start(t, Math.random()); n.stop(t + 0.16);
+    note('triangle', 190, t, 0.08, vol * 0.5, audio.music); };
   let step = 0, next = ctx.currentTime + 0.15;
   setInterval(() => {
     if (AUD.music <= 0.001) { next = ctx.currentTime + 0.1; return; }
     if (next < ctx.currentTime - 0.05) next = ctx.currentTime + 0.05;     // tab was asleep: don't machine-gun the backlog
     while (next < ctx.currentTime + 0.25) {
-      const ch = prog[Math.floor(step / 16) % 4], s = step % 16, bar = Math.floor(step / 64) % 2;
+      if (step % 64 === 0) cur = MUS.boss ? bossProg : prog;           // switch only at the top of a phrase
+      const ch = cur[Math.floor(step / 16) % 4], s = step % 16, bar = Math.floor(step / 64) % 2, I = MUS.int;
+      if (I > 0.15 && s % 4 === 0) kickDrum(next, 0.5 * I);
+      if (I > 0.4 && s % 8 === 4) snare(next, 0.2 * I);
+      if (I > 0.55 && s % 2 === 1) note('sawtooth', mtof(ch[0] - 12), next, sp * 0.8, 0.05 * I);
       if (s % 4 === 0) note('triangle', mtof(ch[0] - 12), next, sp * 3.4, 0.3, audio.music);
       if (s % 4 === 2) note('triangle', mtof(ch[0]), next, sp * 1.1, 0.1, audio.music);
       const arp = bar ? [ch[3] + 12, ch[2], ch[1], ch[2]] : [ch[1], ch[2], ch[3], ch[2] + 12];
@@ -3242,9 +3265,11 @@ function drawIndicators(dt) {
   if (boss) {
     const bw = Math.min(360, W * 0.6), bx = cx - bw / 2, by = 78;
     g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(bx - 2, by - 2, bw + 4, 12);
-    g.fillStyle = boss.hp > 30 ? '#ffd24a' : '#ff5a3a'; g.fillRect(bx, by, bw * Math.max(0, boss.hp) / 100, 8);
+    g.fillStyle = boss.rage ? (performance.now() % 500 < 250 ? '#ff2a2a' : '#ff7a3a') : '#ffd24a'; g.fillRect(bx, by, bw * Math.max(0, boss.hp) / 100, 8);
+    if (!boss.rage) { g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillRect(bx + bw * 0.4 - 1, by - 2, 2, 12); }
+    const bl = boss.name.toUpperCase() + (boss.rage ? ' · ENRAGED' : '');
     g.font = 'bold 12px system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.75)';
-    g.strokeText(boss.name.toUpperCase(), cx, by - 6); g.fillStyle = '#ffd24a'; g.fillText(boss.name.toUpperCase(), cx, by - 6); IND.dirty = true;
+    g.strokeText(bl, cx, by - 6); g.fillStyle = boss.rage ? '#ff5a3a' : '#ffd24a'; g.fillText(bl, cx, by - 6); IND.dirty = true;
   }
   if (SLIP.t > 0.25 && mode === 'fly') {
     const a = 0.55 + 0.45 * Math.sin(performance.now() / 90);
@@ -3315,7 +3340,7 @@ function rollMod() {
   BOTS.mod = BOTS.wave >= 2 && BOTS.wave % 5 && Math.random() < 0.5 ? k[Math.floor(Math.random() * k.length)] : '';
   return BOTS.mod && MODS[BOTS.mod];
 }
-const skillOf = b => clamp(botSkill() + (b.boss ? 0.35 : b.ace ? 0.25 : 0) + (BOTS.mod === 'glass' ? 0.15 : BOTS.mod === 'iron' ? -0.1 : 0), 0, 1);
+const skillOf = b => clamp(botSkill() + (b.boss ? 0.35 : b.ace ? 0.25 : 0) + (b.rage ? 0.15 : 0) + (BOTS.mod === 'glass' ? 0.15 : BOTS.mod === 'iron' ? -0.1 : 0), 0, 1);
 const armorOf = b => (b.runner ? 1.6 : (b.boss ? 0.25 : b.ace ? 0.5 : 1) * (BOTS.mod === 'glass' ? 6 : BOTS.mod === 'iron' ? 0.5 : 1));
 function setBotName(b, name) {
   scene.remove(b.tag); b.tag.material.map.dispose(); b.tag.material.dispose();
@@ -3408,7 +3433,7 @@ function spawnBot(b) {             // 650-1000 m out, above the roofs, level and
   b.q.setFromAxisAngle(UPV, Math.atan2(-_jt.x, -_jt.z));
   b.vel.copy(_jt).multiplyScalar(70); b.prev.copy(b.vel); b.acc.set(0, 0, 0);
   b.F.omega.set(0, 0, 0); b.F.throttle = 1; b.F.boost = 1; b.ai.fled = false;
-  b.hp = 100; b.m = 'fly'; b.ready = true; b.fi = false; b.dead = false;
+  b.hp = 100; b.m = 'fly'; b.ready = true; b.fi = false; b.dead = false; b.rage = false; b.ai.salvo = 0;
   Object.assign(A, { think: 0, avoid: 0, evade: 0, cool: 1.5, heat: 0, over: false, lockT: 0, mslT: 6 + Math.random() * 6, flareT: 0, hurt: 9, gh: 0, jx: 0, jy: 0, jT: 0, beep: 0, smoke: 0 });
   A.form = formed ? 7 : 0; A.fd = formed ? F0.dir : null;
   botWaypoint(b);
@@ -3429,7 +3454,7 @@ function botSteer(b, d, precise) {
 const ME_SMK = { pos: null, vel: null, hp: 100, smk: 0 };
 function damageSmoke(o, dt) {
   if (o.pos.distanceToSquared(camera.position) > 700 * 700) return;
-  const bad = o.hp < 20;
+  const bad = o.hp < 20 || o.rage;
   o.smk = (o.smk || 0) + dt * (bad ? 30 : 14);
   while (o.smk >= 1) {
     o.smk -= 1; const g = bad ? 0.12 : 0.32;
@@ -3491,8 +3516,16 @@ function botSense(b) {
     if (d < 450 && _jt.dot(_jv) > 0.96 * d && Math.random() < 0.08 * sk) botBreak(b, 0.8 + Math.random() * 1.2);
   }
 }
+// a boss knocked under 40% gets angry: a three-chili salvo, chilis twice as often, sharper aim, flat-out boost and
+// flames; downing it like that pays RAGE QUIT on top
+function enrage(b) {
+  b.rage = true; b.ai.salvo = 3; b.ai.salvoT = 0.6;
+  popup('👑 ' + b.base.toUpperCase() + ' IS ENRAGED', '#ff3a3a'); showMsg(`THE BOSS IS ENRAGED!\nChili salvo incoming: ${TOUCH.on ? '🍿' : 'X'} for flares`, 2.4);
+  sfxTone('sawtooth', 110, 55, 0.9, 0.12); sfxTone('square', 220, 70, 0.7, 0.05, 0.05); kick(0.3);
+  burst(b.pos, 60, 22, FIRE, 0.6, 1.0);
+}
 function botMissile(b) {
-  const A = b.ai; A.mslT = (12 + Math.random() * 8 - skillOf(b) * 4 - (b.ace ? 3 : 0)) * (b.boss ? 0.5 : 1) * (BOTS.mod === 'chili' ? 0.5 : 1); A.lockT = 0;
+  const A = b.ai; A.mslT = (12 + Math.random() * 8 - skillOf(b) * 4 - (b.ace ? 3 : 0)) * (b.boss ? 0.5 : 1) * (b.rage ? 0.5 : 1) * (BOTS.mod === 'chili' ? 0.5 : 1); A.lockT = 0;
   _jv.set(0, 0, -1).applyQuaternion(b.q);
   const p = b.pos.clone().addScaledVector(_jv, 2), v = b.vel.clone().addScaledVector(_jv, 25);
   launchMissile({ mid: WPN.seq++, owner: b.id, p, v, to: meId(), mine: false, bot: true });
@@ -3503,6 +3536,7 @@ function botHit(b, kind) {                                  // kind: 'pea' | 'ms
   if (b.m !== 'fly') return;
   b.hp -= (kind === 'msl' ? WCFG.mslDmg : WCFG.peaDmg) * armorOf(b); b.ai.hurt = 0;
   if (b.hp <= 0) { b.hp = 0; botDown(b, true, kind); return; }
+  if (b.boss && !b.rage && b.hp < 40) { enrage(b); return; }
   if (b.hp < 30 && !b.boss && !b.runner && !b.ai.fled && Math.random() < 0.45 + 0.4 * skillOf(b)) {
     const A = b.ai; A.fled = A.fleeing = true; A.evade = 4;
     A.ev.copy(b.pos).sub(P.pos).setY(0).normalize(); A.ev.y = 0.35; A.ev.normalize();
@@ -3526,6 +3560,7 @@ function botDown(b, byMe, kind) {
     const S = BOTS.ses; if (S) { S.k++; if (b.boss) S.boss++; else if (b.ace) S.ace++; if (b.runner) S.gold++; S.st = Math.max(S.st, KS.streak); }
     if (b.id === NEM.id) revenge(nm);
     if (b.ai.fleeing) addStyle(250, 'NO ESCAPE', '#ffb04a');
+    if (b.rage) addStyle(800, 'RAGE QUIT', '#ff3a3a');
     killBonus(b.pos);
     if (b.boss) { ['storm', 'shield', 'supply'].forEach((k, j) => dropLoot(b.pos.clone().add(_jt.set((j - 1) * 9, 2, 0)), k)); burst(b.pos, 160, 40, FIRE, 0.9, 1.8); boom(1); kick(0.5); }
     else if (b.runner) { addStyle(1200, 'GOLDEN RUNNER CAUGHT', '#ffd24a'); unlock('goldrush'); dropLoot(b.pos, Math.random() < 0.5 ? 'storm' : 'shield'); burst(b.pos, 90, 26, [0xffd24a, 0xfff0a0, 0xffffff], 0.6, 1.2); }
@@ -3582,7 +3617,7 @@ function stepBot(b, dt, hunting) {
   BINP.throttleUp = true;
   BINP.brake = aiming && dist < 120 && _jt.dot(b.vel) > 0 && sp > P.speed + 10;         // don't overshoot you
   BINP.boost = !BINP.brake && F.boost > 0.2 && ((engage && dist > 500) || A.evade > 0 || A.avoid > 0 || sp < 45 || (b.runner && dist < 350)) ||
-    (BOTS.mod === 'speed' && !b.runner && !BINP.brake);
+    (BOTS.mod === 'speed' && !b.runner && !BINP.brake) || (b.rage && !BINP.brake && F.boost > 0.05);
   if (BOTS.mod === 'speed' && !b.runner) F.boost = 1;                     // speed demons: bottomless boost
   stepFlight(F, BINP, dt);
   b.acc.copy(b.vel).sub(b.prev).multiplyScalar(1 / dt); b.prev.copy(b.vel);
@@ -3596,6 +3631,7 @@ function stepBot(b, dt, hunting) {
   if (engage && dist < WCFG.lockRange && dist > 100 && _jt.dot(_jv) > WCFG.lockCone * dist && WPN.prot <= 0) A.lockT += BOTS.mod === 'chili' ? dt * 1.6 : dt; else A.lockT = Math.max(0, A.lockT - dt * 2);
   if (A.lockT > 0.3 && mode === 'fly' && (A.beep -= dt) <= 0) { A.beep = A.lockT > WCFG.lockTime ? 0.12 : 0.45; sfxTone('square', 520, 520, 0.05, 0.022); WPN.lockedT = 0.5; }
   if (A.lockT > WCFG.lockTime * 1.6 && A.mslT <= 0) botMissile(b);
+  if (A.salvo > 0 && mode === 'fly' && WPN.prot <= 0 && dist < 1100 && (A.salvoT -= dt) <= 0) { A.salvo--; A.salvoT = 0.5; botMissile(b); }
   if (hitsWorld(b.pos, 1.2)) botDown(b, false);
 }
 // a card with how the sparring went, shown for a few seconds when the bots go home
@@ -3645,7 +3681,7 @@ function onMyDown() {
   if (!WPN.byShot && (BOTS.on || humans())) feed(ME_TAG() + ' 💥');
   WPN.byShot = false;
   if (!BOTS.on) return;
-  BOTS.list.forEach((b, i) => { if (b.dead) { b.dead = false; b.ai.t = 3 + i * 1.2; } else { b.hp = 100; b.ai.cool = 5; } });
+  BOTS.list.forEach((b, i) => { if (b.dead) { b.dead = false; b.ai.t = 3 + i * 1.2; } else { b.hp = 100; b.ai.cool = 5; b.rage = false; b.ai.salvo = 0; } });
   if (BOTS.breakT <= 0 && BOTS.list.length) popup(`WAVE ${BOTS.wave} STARTS OVER`, '#ff9a5a');
   waveStats();
 }
@@ -4577,6 +4613,7 @@ function funFrame(dt, now) {
   sparks.mat.uniforms.scale.value = puffs.mat.uniforms.scale.value = sc;
   sparks.update(dt); puffs.update(dt);
   if (audio?.musicLP) audio.musicLP.frequency.setTargetAtTime(900 + P.speed * 40, audio.ctx.currentTime, 0.2);
+  const heat = musicHeat(); MUS.int += (heat - MUS.int) * Math.min(1, dt * (heat > MUS.int ? 1.5 : 0.2));   // in fast, out slow
 }
 
 // ---- wind: a breeze that strengthens with height, gusts that roll through, and streets that funnel it
@@ -5347,7 +5384,7 @@ function frame(now) {
     r.C.group.position.copy(r.pos); r.C.group.quaternion.copy(r.q);
     if (!charLod(r.C, r.pos)) drawLimbs(r.C);
     r.tag.position.copy(r.pos).y += 1.6; r.tag.scale.set(0.16 * tz, 0.04 * tz, 1);
-    if (r.m === 'fly' && (r.hp ?? 100) < 45) damageSmoke(r, dt);
+    if (r.m === 'fly' && ((r.hp ?? 100) < 45 || r.rage)) damageSmoke(r, dt);
     if (r.m === 'slide' && Math.random() < dt * 20) dustBurst(r.pos, 1, 10);
   }
   updateCamera(dt); cullDetail(camera.position);
@@ -5382,7 +5419,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

@@ -3040,6 +3040,7 @@ function drawWeapons(dt) {
   if (WPN.crossT > 0 && (WPN.crossT -= dt) <= 0) $('cross').classList.remove('hit');
   WPN.flash *= Math.exp(-2.5 * dt);
   const low = WPN.hp < 35 && mode !== 'crash' ? (0.25 + 0.15 * Math.sin(performance.now() / 160)) : 0;
+  if (WPN.hp < 30 && mode === 'fly' && (WPN.hbT = (WPN.hbT || 0) - dt) <= 0) { WPN.hbT = 0.55 + WPN.hp / 60; sfxTone('sine', 75, 42, 0.13, 0.14); sfxTone('sine', 70, 40, 0.11, 0.1, 0.17); }
   hSty('hurt', 'opacity', Math.min(1, WPN.flash + low).toFixed(2));
   // incoming missile: flashing warning and a fast beep
   const w = WPN.warn > 0 && mode === 'fly';
@@ -3281,7 +3282,7 @@ function spawnBot(b) {             // 650-1000 m out, above the roofs, level and
   _jt.copy(P.pos).sub(b.pos).setY(0).normalize();
   b.q.setFromAxisAngle(UPV, Math.atan2(-_jt.x, -_jt.z));
   b.vel.copy(_jt).multiplyScalar(70); b.prev.copy(b.vel); b.acc.set(0, 0, 0);
-  b.F.omega.set(0, 0, 0); b.F.throttle = 1; b.F.boost = 1;
+  b.F.omega.set(0, 0, 0); b.F.throttle = 1; b.F.boost = 1; b.ai.fled = false;
   b.hp = 100; b.m = 'fly'; b.ready = true; b.fi = false; b.dead = false;
   Object.assign(A, { think: 0, avoid: 0, evade: 0, cool: 1.5, heat: 0, over: false, lockT: 0, mslT: 6 + Math.random() * 6, flareT: 0, hurt: 9, gh: 0, jx: 0, jy: 0, jT: 0, beep: 0, smoke: 0 });
   botWaypoint(b);
@@ -3298,6 +3299,17 @@ function botSteer(b, d, precise) {
   BINP.pitch = clamp(3.2 * Math.atan2(_jl.y, Math.max(fw, 0.05)), -0.6, 1) * (1 - 0.85 * smooth(0.6, 1.6, Math.abs(toward) * w));
   BINP.yaw = precise ? clamp(_jl.x / Math.max(fw, 0.3) * 10, -1, 1) * (1 - w) : 0;
   return off;
+}
+const ME_SMK = { pos: null, vel: null, hp: 100, smk: 0 };
+function damageSmoke(o, dt) {
+  if (o.pos.distanceToSquared(camera.position) > 700 * 700) return;
+  const bad = o.hp < 20;
+  o.smk = (o.smk || 0) + dt * (bad ? 30 : 14);
+  while (o.smk >= 1) {
+    o.smk -= 1; const g = bad ? 0.12 : 0.32;
+    _pc.setRGB(g, g, g * 0.97); puffs.emit(o.pos, o.vel.x * 0.15 + (Math.random() - 0.5) * 2, o.vel.y * 0.15 + 1 + Math.random(), o.vel.z * 0.15 + (Math.random() - 0.5) * 2, _pc, bad ? 2.4 : 1.7, bad ? 1.8 : 1.3);
+    if (bad && Math.random() < 0.5) { _pc.setHex(0xff7a1a).multiplyScalar(3); sparks.emit(o.pos, (Math.random() - 0.5) * 5, Math.random() * 3, (Math.random() - 0.5) * 5, _pc, 0.6, 0.35); }
+  }
 }
 function botBreak(b, secs) {       // a hard turn to one side (and a little up or down)
   const A = b.ai, s = Math.random() < 0.5 ? 1 : -1;
@@ -3365,6 +3377,12 @@ function botHit(b, kind) {                                  // kind: 'pea' | 'ms
   if (b.m !== 'fly') return;
   b.hp -= (kind === 'msl' ? WCFG.mslDmg : WCFG.peaDmg) * armorOf(b); b.ai.hurt = 0;
   if (b.hp <= 0) { b.hp = 0; botDown(b, true, kind); return; }
+  if (b.hp < 30 && !b.boss && !b.runner && !b.ai.fled && Math.random() < 0.45 + 0.4 * skillOf(b)) {
+    const A = b.ai; A.fled = A.fleeing = true; A.evade = 4;
+    A.ev.copy(b.pos).sub(P.pos).setY(0).normalize(); A.ev.y = 0.35; A.ev.normalize();
+    popup(b.base.toUpperCase() + ' IS RUNNING', '#ffb04a');
+    return;
+  }
   if (b.ai.evade <= 0 && Math.random() < (kind === 'msl' ? 1 : 0.12) * (0.5 + 0.5 * skillOf(b))) botBreak(b, 0.9 + Math.random() * 0.8);
 }
 function botDown(b, byMe, kind) {
@@ -3381,6 +3399,7 @@ function botDown(b, byMe, kind) {
     if (WPN.kills >= 3) unlock('ace'); if (b.ace) unlock('acebot'); if (b.boss) unlock('boss'); onKill();
     const S = BOTS.ses; if (S) { S.k++; if (b.boss) S.boss++; else if (b.ace) S.ace++; if (b.runner) S.gold++; S.st = Math.max(S.st, KS.streak); }
     if (b.id === NEM.id) revenge(nm);
+    if (b.ai.fleeing) addStyle(250, 'NO ESCAPE', '#ffb04a');
     killBonus(b.pos);
     if (b.boss) { ['storm', 'shield', 'supply'].forEach((k, j) => dropLoot(b.pos.clone().add(_jt.set((j - 1) * 9, 2, 0)), k)); burst(b.pos, 160, 40, FIRE, 0.9, 1.8); boom(1); kick(0.5); }
     else if (b.runner) { addStyle(1200, 'GOLDEN RUNNER CAUGHT', '#ffd24a'); unlock('golden'); dropLoot(b.pos, Math.random() < 0.5 ? 'storm' : 'shield'); burst(b.pos, 90, 26, [0xffd24a, 0xfff0a0, 0xffffff], 0.6, 1.2); }
@@ -3406,6 +3425,7 @@ function botWreck(b, dt) {         // tumbling down in smoke, then gone until it
 function stepBot(b, dt, hunting) {
   const A = b.ai, F = b.F, sk = skillOf(b);
   A.think -= dt; A.avoid -= dt; A.evade -= dt; A.cool -= dt; A.mslT -= dt; A.flareT -= dt; A.hurt += dt; A.jT -= dt;
+  if (A.evade <= 0) A.fleeing = false;
   if (A.hurt > 5 && b.hp < 100) b.hp = Math.min(100, b.hp + 6 * dt);
   if (A.think <= 0) { A.think = 0.1; botSense(b); }
   if (A.jT <= 0) { A.jT = 0.5 + Math.random() * 0.7; const j = (1 - sk) * 0.045 + 0.003; A.jx = (Math.random() - 0.5) * 2 * j; A.jy = (Math.random() - 0.5) * 2 * j; }
@@ -5185,6 +5205,7 @@ function frame(now) {
   bodySway(dt);
   me.group.position.copy(renderPos); me.group.position.y += SW.bob;
   me.group.quaternion.copy(P.q).multiply(_qSway);
+  if (mode === 'fly' && WPN.hp < 45) { ME_SMK.pos = renderPos; ME_SMK.vel = P.vel; ME_SMK.hp = WPN.hp; damageSmoke(ME_SMK, dt); }
   drawLimbs(me); drawShield(dt, me.group.position);
   const tz = Math.min(1, Math.tan(camera.fov * PI / 360) / Math.tan(GFX.fovBase * PI / 360));   // tags keep their size through the kill-cam zoom
   for (const r of NET.remotes.values()) {
@@ -5193,6 +5214,7 @@ function frame(now) {
     r.C.group.position.copy(r.pos); r.C.group.quaternion.copy(r.q);
     if (!charLod(r.C, r.pos)) drawLimbs(r.C);
     r.tag.position.copy(r.pos).y += 1.6; r.tag.scale.set(0.16 * tz, 0.04 * tz, 1);
+    if (r.m === 'fly' && (r.hp ?? 100) < 45) damageSmoke(r, dt);
     if (r.m === 'slide' && Math.random() < dt * 20) dustBurst(r.pos, 1, 10);
   }
   updateCamera(dt); cullDetail(camera.position);
@@ -5227,7 +5249,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, TOUCH, PAD, MODS, KCAM, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, TOUCH, PAD, MODS, KCAM, damageSmoke, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

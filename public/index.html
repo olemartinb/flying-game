@@ -2716,6 +2716,9 @@ const DAILY = [
   { id: 'flawless', i: '✨', n: 'FLAWLESS', t: 'Clear a bot wave without a scratch', g: 1, k: 'c', re: /^FLAWLESS/ },
   { id: 'loot', i: '📦', n: 'LOOTER', t: 'Grab 4 loot crates', g: 4, k: 'c' },
   { id: 'vroll', i: '🎉', n: 'VICTORY ROLL', t: 'Barrel-roll right after clearing a bot wave', g: 1, k: 'c', re: /^VICTORY ROLL/ },
+  { id: 'ballet', i: '💃', n: 'BULLET BALLET', t: 'Weave through 6 enemy peas in 3 s without a hit', g: 1, k: 'c', re: /^BULLET BALLET/ },
+  { id: 'rage', i: '😤', n: 'RAGE QUIT', t: 'Shoot down an enraged boss (wave 5)', g: 1, k: 'c', re: /^RAGE QUIT/ },
+  { id: 'streak', i: '🔥', n: 'ON A ROLL', t: 'Reach a 5-kill streak without going down', g: 5, k: 'c', max: true },
   { id: 'close', i: '😬', n: 'CLOSE CALLS', t: 'Pull off 5 close calls', g: 5, k: 'f', re: /CLOSE CALL$/ },
   { id: 'loop', i: '➰', n: 'LOOPY', t: 'Fly 3 loops', g: 3, k: 'f', re: /LOOP$/ },
   { id: 'hop', i: '🚁', n: 'ROOF HOPPER', t: 'Land on 2 rooftop beacons', g: 2, k: 'f', re: /^ROOFTOP HOP/ },
@@ -2960,7 +2963,7 @@ function onKill() {
   KS.n = KS.t > 0 ? KS.n + 1 : 1; KS.t = 4; KS.streak++;
   if (KS.n === 2) addStyle(300, 'DOUBLE KILL', '#ff8a3a'); else if (KS.n === 3) addStyle(600, 'TRIPLE KILL', '#ff6a2a'); else if (KS.n >= 4) addStyle(1000, 'SALAD SPINNER', '#ff3a3a');
   if (KS.streak === 5) popup('5 IN A ROW: ON FIRE', '#ffb02a'); else if (KS.streak === 10) popup('10 IN A ROW: UNSTOPPABLE', '#ff5a3a');
-  streakReward(KS.streak);
+  streakReward(KS.streak); daily('streak', KS.streak);
 }
 // kill streaks pay out (the streak ends when you go down): 3 = a chili back, 5 = a short pea storm, 8 = a salad
 // shield, and every 4 after that the storm again

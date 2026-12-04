@@ -2400,10 +2400,18 @@ const _gin = { roll: 0, pitch: 0 };
 // audio may start suspended (no gesture yet, or a gamepad start): wake it on any tap/click
 addEventListener('pointerdown', () => { if (audio?.ctx.state === 'suspended' && !document.hidden) audio.ctx.resume(); });
 // switch apps or tabs and the wind and music stop with the picture; they come back with it
+// solo play pauses while you're away (online it can't: everyone else keeps flying), and the next tap, key or pad
+// button carries on
+const AWAY = { on: false };
+const soundBack = () => { if (audio?.paused && !document.hidden) { audio.paused = false; audio.ctx.resume(); } };
+function wakeUp() { if (!AWAY.on || document.hidden) return; AWAY.on = false; showMsg('', 0.01); soundBack(); }
+addEventListener('keydown', wakeUp, true); addEventListener('pointerdown', wakeUp, true);
 document.addEventListener('visibilitychange', () => {
-  if (!audio) return;
-  if (document.hidden) { if (audio.ctx.state === 'running') { audio.ctx.suspend(); audio.paused = true; } }
-  else if (audio.paused) { audio.paused = false; audio.ctx.resume(); }
+  if (document.hidden) {
+    if (mode !== 'menu' && !NET.id) AWAY.on = true;
+    if (audio?.ctx.state === 'running') { audio.ctx.suspend(); audio.paused = true; }
+  } else if (AWAY.on) showMsg('PAUSED: ' + (TOUCH.on ? 'tap' : 'press a key or click') + ' to fly on', 999);   // sound waits for you too
+  else soundBack();
 });
 
 // ---- gamepad (standard mapping). Left stick fly, right stick X yaw, RT throttle, LT brake,
@@ -2418,6 +2426,7 @@ function readPad() {
   const edge = i => bt(i) && !PAD.prev[i];
   if (!PAD.on && p.buttons.some(b => b.pressed)) { PAD.on = true; showMsg('Gamepad connected', 1.2); }
   if (p.buttons.some(b => b.pressed) || p.axes.some(v => Math.abs(v) > 0.25)) PAD.t = performance.now();
+  if (AWAY.on && p.buttons.some(b => b.pressed)) wakeUp();
   if (edge(0) && mode === 'menu') startGame();
   if (edge(3)) camMode = (camMode + 1) % 3;
   if (edge(9) && mode !== 'menu') restart();
@@ -5470,7 +5479,7 @@ function frame(now) {
   // bullet time eases in/out; the tuning menu can pause the game
   if (slowT > 0) slowT -= dt;
   timeScale += ((slowT > 0 ? 0.3 : 1) - timeScale) * damp(slowT > 0 ? 14 : 4, dt);
-  const paused = (tuneOpen && FUN.pauseInMenu && mode !== 'menu') || PHOTO.on;
+  const paused = (tuneOpen && FUN.pauseInMenu && mode !== 'menu') || PHOTO.on || AWAY.on;
   acc += paused ? 0 : dt * timeScale * FUN.timeScale;
   if (paused) readPad();             // so the pad's Back button can close the menu again
   let steps = 0;
@@ -5527,7 +5536,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, chat, CHAT, FEED, AUDIO: () => audio, PERK, PERKS, offerPerks, takePerk, perk, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, chat, CHAT, FEED, AUDIO: () => audio, AWAY, PERK, PERKS, offerPerks, takePerk, perk, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

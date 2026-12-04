@@ -3320,6 +3320,7 @@ const CHATTER = {
   loss: ['Man down! Get that carrot!', 'They got one! Tighten up!', 'Avenge the salad!', 'Okay, now I\u2019m steamed.', 'That one had a family. Of croutons.', 'Somebody get on its tail!'],
   flee: ['I\u2019m wilting! Breaking off!', 'Nope. Nope. Nope.', 'Heading to the compost heap for repairs!', 'Mayday! Mayday! Mayo!', 'Too hot! Too hot!'],
   rage: ['NOW I\u2019M STEAMED!', 'You\u2019ve bruised my produce!', 'No more Mr. Nice Veg!', 'Prepare to be pickled!'],
+  ram: ['Here I come, salad!', 'Boom boom BOOM!', 'Hold still, this won’t hurt. Much.', 'Tick tock, carrot!'],
   wave: ['Fresh batch coming in hot!', 'Organic and dangerous!', 'Stay frosty, greens.', 'We\u2019re on a roll. A spring roll.', 'Target the orange one!'],
 };
 const CHAT = { t: 0 };
@@ -3390,7 +3391,7 @@ function drawIndicators(dt) {
   for (const r of NET.remotes.values()) {
     if (!r.ready || r.dead || r.m === 'crash') continue;
     const d2 = r.pos.distanceToSquared(P.pos), nem = r.id === NEM.id;
-    if (d2 < 1800 * 1800 || nem) items.push({ d2: nem ? Math.min(d2, 1) : d2, dist: Math.sqrt(d2), p: r.pos, col: nem ? '#ff4a6a' : r.runner ? '#ffd24a' : r.bot ? '#ffa040' : '#5fe6ff', lk: r.id === WPN.lock, nem });
+    if (d2 < 1800 * 1800 || nem) items.push({ d2: nem ? Math.min(d2, 1) : d2, dist: Math.sqrt(d2), p: r.pos, col: nem ? '#ff4a6a' : r.ram ? '#c070ff' : r.runner ? '#ffd24a' : r.bot ? '#ffa040' : '#5fe6ff', lk: r.id === WPN.lock, nem });
   }
   for (const m of WPN.missiles) if (m.to && m.to === me) items.push({ d2: 0, p: m.p, col: '#ff3a2a', msl: true });
   for (const L of LOOT.items) if (L.on) { const d2 = L.pos.distanceToSquared(P.pos); if (d2 < 1800 * 1800) items.push({ d2, p: L.pos, col: LOOT_KIND[L.kind].css }); }
@@ -3450,7 +3451,7 @@ function rollMod() {
   return BOTS.mod && MODS[BOTS.mod];
 }
 const skillOf = b => clamp(botSkill() + (b.boss ? 0.35 : b.ace ? 0.25 : 0) + (b.rage ? 0.15 : 0) + (BOTS.mod === 'glass' ? 0.15 : BOTS.mod === 'iron' ? -0.1 : 0), 0, 1);
-const armorOf = b => (b.runner ? 1.6 : (b.boss ? 0.25 : b.ace ? 0.5 : 1) * (BOTS.mod === 'glass' ? 6 : BOTS.mod === 'iron' ? 0.5 : 1));
+const armorOf = b => (b.runner ? 1.6 : b.ram ? 6 : (b.boss ? 0.25 : b.ace ? 0.5 : 1) * (BOTS.mod === 'glass' ? 6 : BOTS.mod === 'iron' ? 0.5 : 1));
 function setBotName(b, name) {
   scene.remove(b.tag); b.tag.material.map.dispose(); b.tag.material.dispose();
   b.tag = makeTag(name, b.color); b.tag.visible = false; b.name = name;
@@ -3491,6 +3492,31 @@ function spawnRunner() {
   M.limb.color.setHex(0xffc030); M.limb.emissive.setHex(0x3a2800); M.cape.color.setHex(0xfff0a0);
   BOTS.run = b; popup('🪙 A GOLDEN RUNNER! CATCH IT', '#ffd24a');
 }
+// ---- boom turnips: from wave 4, sometimes a purple kamikaze dives straight at you. It doesn't shoot: it boosts in,
+// beeping faster as it closes, and bursts within 14 m for a chili's worth of damage (a salad shield eats it). Two
+// peas pop it (TURNIP POPPED); left alone for 25 s it fizzles out.
+function spawnRammer() {
+  if (BOTS.ram) return;
+  const b = newBot('💣 BOOM '); b.ram = true; b.ai.t = 1; b.ai.life = 25; b.ai.beep = 0;
+  const M = b.C.mats;
+  M.carrot.color.setHex(0xa04ad8); M.carrot.emissive.setHex(0x2a0838); M.limb.color.setHex(0x7ad04a); M.cape.color.setHex(0xf0e8ff);
+  BOTS.ram = b; popup('💣 BOOM TURNIP INBOUND: SHOOT IT DOWN', '#c070ff'); chat(b, 'ram', true);
+}
+function dropRammer() { const R = BOTS.ram; if (!R) return; if (WPN.lock === R.id) { WPN.lock = 0; WPN.lockT = 0; } removeRemote(R.id); BOTS.ram = null; }
+function stepRammer(dt, hunting) {
+  const R = BOTS.ram; if (!R) return;
+  if (R.m === 'crash') { botWreck(R, dt); if (R.dead && !R.ready) dropRammer(); return; }
+  stepBot(R, dt, hunting);
+  if (!R.ready) return;
+  const d = R.pos.distanceTo(P.pos);
+  if (Math.random() < dt * 30) { _pc.setHex(0xc070ff).multiplyScalar(2.2); sparks.emit(R.pos, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, _pc, 0.7, 0.14); }
+  if (mode === 'fly' && d < 450 && (R.ai.beep -= dt) <= 0) { R.ai.beep = 0.07 + d / 900; sfxTone('square', 1500, 1500, 0.04, 0.03); }
+  if (mode === 'fly' && hunting && d < 14) {
+    takeHit(R.id, 'msl'); burst(R.pos, 120, 30, [0xc070ff, 0xff8a1a, 0xffffff], 0.7, 1.3); boom(1); kick(0.7);
+    feed(who(R.name, '#c070ff') + ' 💥 ' + ME_TAG()); dropRammer(); return;
+  }
+  if ((R.ai.life -= dt) <= 0) { popup('THE BOOM TURNIP FIZZLED OUT', '#a080c0'); burst(R.pos, 40, 14, [0xc070ff], 0.4, 0.8); dropRammer(); }
+}
 function dropRunner() { const R = BOTS.run; if (!R) return; if (WPN.lock === R.id) { WPN.lock = 0; WPN.lockT = 0; } removeRemote(R.id); BOTS.run = null; }
 function stepRunner(dt, hunting) {
   const R = BOTS.run; if (!R) return;
@@ -3505,10 +3531,10 @@ function removeBot(b) {
 }
 function setBots(on) {
   const carded = !on && BOTS.on && sessionCard();
-  BOTS.on = on; BOTS.wave = 1; BOTS.breakT = 0; BOTS.mod = ''; clearPerks();
+  BOTS.on = on; BOTS.wave = 1; BOTS.breakT = 0; BOTS.mod = ''; BOTS.ramT = 0; clearPerks();
   BOTS.ses = on ? { t: performance.now(), k: 0, ace: 0, boss: 0, gold: 0, w: 0, s0: WPN.nShot || 0, h0: WPN.nHit || 0, st: 0 } : null;
   BOTS.form = null;
-  if (!on) { while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]); clearLoot(); dropRunner(); } else { assignAces(); waveStats(); popup(formUp(waveSize()), '#ff9a5a'); }
+  if (!on) { while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]); clearLoot(); dropRunner(); dropRammer(); } else { assignAces(); waveStats(); popup(formUp(waveSize()), '#ff9a5a'); }
   const n = waveSize();
   showMsg(on ? `WAVE 1: ${n} sparring bot${n > 1 ? 's' : ''} incoming!\n${TOUCH.on ? 'Tap 🤖' : 'B'} sends them home` : carded ? '' : 'Bots sent home', 1.8);
   document.querySelector('#tsmall [data-a=bots]')?.classList.toggle('on', on);
@@ -3646,6 +3672,7 @@ function botHit(b, kind) {                                  // kind: 'pea' | 'ms
   b.hp -= (kind === 'msl' ? WCFG.mslDmg : WCFG.peaDmg * (1 + 0.2 * perk('hot'))) * armorOf(b); b.ai.hurt = 0;
   if (b.hp <= 0) { b.hp = 0; botDown(b, true, kind); return; }
   if (b.boss && !b.rage && b.hp < 40) { enrage(b); return; }
+  if (b.ram) return;                                        // a boom turnip never breaks off
   if (b.hp < 30 && !b.boss && !b.runner && !b.ai.fled && Math.random() < 0.45 + 0.4 * skillOf(b)) {
     const A = b.ai; A.fled = A.fleeing = true; A.evade = 4;
     A.ev.copy(b.pos).sub(P.pos).setY(0).normalize(); A.ev.y = 0.35; A.ev.normalize();
@@ -3662,7 +3689,7 @@ function botDown(b, byMe, kind) {
   b.F.omega.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(9);
   burst(b.pos, 100, 28, FIRE, 0.7, 1.3); boom(0.5 * clamp(1 - b.pos.distanceTo(P.pos) / 400, 0.05, 1));
   if (WPN.lock === b.id) { WPN.lock = 0; WPN.lockT = 0; }
-  const nm = b.name.replace(/^(🤖|★ ACE|👑 BOSS|🪙 GOLDEN) /, '').toUpperCase();
+  const nm = b.name.replace(/^(🤖|★ ACE|👑 BOSS|🪙 GOLDEN|💣 BOOM) /, '').toUpperCase();
   if (byMe) {
     WPN.kills++; addStyle(b.boss ? 3000 : b.ace ? 1500 : 400, (b.boss ? 'BOSS DOWN: ' : b.ace ? 'ACE DOWN: ' : 'SHOT DOWN ') + nm, b.ace || b.boss ? '#ffd24a' : '#ff5a3a'); sfx.trick();
     if (WPN.kills >= 3) unlock('ace'); if (b.ace) unlock('acebot'); if (b.boss) unlock('boss'); onKill();
@@ -3674,6 +3701,7 @@ function botDown(b, byMe, kind) {
     if (mates.length && Math.random() < 0.6) chat(mates[(Math.random() * mates.length) | 0], 'loss');
     killBonus(b.pos);
     if (b.boss) { ['storm', 'shield', 'supply'].forEach((k, j) => dropLoot(b.pos.clone().add(_jt.set((j - 1) * 9, 2, 0)), k)); burst(b.pos, 160, 40, FIRE, 0.9, 1.8); boom(1); kick(0.5); }
+    else if (b.ram) { addStyle(500, 'TURNIP POPPED', '#c070ff'); burst(b.pos, 70, 22, [0xc070ff, 0xffffff], 0.5, 1); }
     else if (b.runner) { addStyle(1200, 'GOLDEN RUNNER CAUGHT', '#ffd24a'); unlock('goldrush'); dropLoot(b.pos, Math.random() < 0.5 ? 'storm' : 'shield'); burst(b.pos, 90, 26, [0xffd24a, 0xfff0a0, 0xffffff], 0.6, 1.2); }
     else if (b.ace || BOTS.mod === 'loot' || Math.random() < 0.5) dropLoot(b.pos, lootKind());
   }
@@ -3702,11 +3730,12 @@ function stepBot(b, dt, hunting) {
   if (A.think <= 0) { A.think = 0.1; botSense(b); }
   if (A.jT <= 0) { A.jT = 0.5 + Math.random() * 0.7; const j = (1 - sk) * 0.045 + 0.003; A.jx = (Math.random() - 0.5) * 2 * j; A.jy = (Math.random() - 0.5) * 2 * j; }
   _jt.copy(P.pos).sub(b.pos); const dist = _jt.length();
-  const engage = hunting && A.cool <= 0 && dist < 1500 && !b.runner;
+  const engage = hunting && A.cool <= 0 && dist < 1500 && !b.runner && !b.ram;
   let aiming = false;
   if (A.avoid > 0) _jd.copy(A.av);
   else if (A.evade > 0) _jd.copy(A.ev);
   else if (A.form > 0 && dist > 420) { A.form -= dt; _jd.copy(A.fd); }
+  else if (b.ram && hunting) { const tl = Math.min(1.5, dist / 110); _jd.copy(_jt).addScaledVector(P.vel, tl); }
   else if (b.runner && dist < 800) {                                   // the golden runner: away from you, weaving
     _jd.copy(_jt).multiplyScalar(-1 / Math.max(dist, 1)); _jd.x += Math.sin(performance.now() / 650) * 0.4; _jd.y += 0.06;
   } else if (engage) {
@@ -3728,7 +3757,8 @@ function stepBot(b, dt, hunting) {
   BINP.throttleUp = true;
   BINP.brake = aiming && dist < 120 && _jt.dot(b.vel) > 0 && sp > P.speed + 10;         // don't overshoot you
   BINP.boost = !BINP.brake && F.boost > 0.2 && ((engage && dist > 500) || A.evade > 0 || A.avoid > 0 || sp < 45 || (b.runner && dist < 350)) ||
-    (BOTS.mod === 'speed' && !b.runner && !BINP.brake) || (b.rage && !BINP.brake && F.boost > 0.05);
+    (BOTS.mod === 'speed' && !b.runner && !BINP.brake) || (b.rage && !BINP.brake && F.boost > 0.05) || (b.ram && !BINP.brake);
+  if (b.ram) F.boost = 1;
   if (BOTS.mod === 'speed' && !b.runner) F.boost = 1;                     // speed demons: bottomless boost
   stepFlight(F, BINP, dt);
   b.acc.copy(b.vel).sub(b.prev).multiplyScalar(1 / dt); b.prev.copy(b.vel);
@@ -3871,6 +3901,7 @@ function stepBots(dt) {
       showMsg(`WAVE ${BOTS.wave}: ${lead?.boss ? 'BOSS WAVE' : n + ' BOTS'}${tail}`, lead || M ? 3 : 2); sfx.combo();
       chat(lead || BOTS.list[0], 'wave', true);
       if (BOTS.wave >= 2 && Math.random() < 0.35) spawnRunner();
+      if (BOTS.wave >= 4 && !lead?.boss && Math.random() < 0.4) BOTS.ramT = 5 + Math.random() * 10;
     }
   } else {
     const n = waveSize();
@@ -3881,6 +3912,8 @@ function stepBots(dt) {
   const hunting = mode === 'fly' && launchT <= 0;
   for (const b of BOTS.list) { if (b.m === 'crash') botWreck(b, dt); else stepBot(b, dt, hunting); }
   stepRunner(dt, hunting);
+  if (BOTS.ramT > 0 && (BOTS.ramT -= dt) <= 0) spawnRammer();
+  stepRammer(dt, hunting);
 }
 
 // ---- top speed: your best (this device) and the server's all-time board
@@ -5536,7 +5569,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, chat, CHAT, FEED, AUDIO: () => audio, AWAY, PERK, PERKS, offerPerks, takePerk, perk, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, chat, CHAT, FEED, AUDIO: () => audio, AWAY, spawnRammer, PERK, PERKS, offerPerks, takePerk, perk, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

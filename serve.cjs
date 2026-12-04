@@ -1,0 +1,125 @@
+// Carrot Flight server: static files + multiplayer relay on one port, no dependencies.
+//   node serve.cjs           -> http://localhost:5178  (friends on your network: http://<your-ip>:5178)
+// The game itself is public/index.html; on Cloudflare the same file is served by the Worker in src/worker.ts.
+// The relay is dumb on purpose: each client simulates itself and the server forwards
+// state snapshots (~20/s) to everyone else. Same shape ports to Unreal replication later.
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), os = require('os');
+const PORT = +process.env.PORT || 5178, ROOT = path.join(__dirname, 'public');
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
+
+const server = http.createServer((req, res) => {
+  const url = decodeURIComponent(req.url.split('?')[0]);
+  if (/^\/(serve\.c?js|package\.json|bun\.lock|node_modules)/.test(url) || url.startsWith('/.')) { res.writeHead(404); return res.end(); }
+  if (url === '/info') {
+    // .public-url holds the current tunnel link (written when a cloudflared quick tunnel starts)
+    let publicUrl = ''; try { publicUrl = fs.readFileSync(path.join(__dirname, '.public-url'), 'utf8').trim(); } catch {}
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ urls: lanUrls(), publicUrl, online: clients.size }));
+  }
+  const p = path.join(ROOT, url === '/' ? 'index.html' : url);
+  if (!p.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  fs.readFile(p, (e, d) => {
+    if (e) { res.writeHead(404); return res.end('not found'); }
+    res.writeHead(200, { 'Content-Type': types[path.extname(p)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    res.end(d);
+  });
+});
+
+function lanUrls() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces()))
+    for (const a of list || []) if (a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')) out.push(`http://${a.address}:${PORT}`);
+  // home Wi-Fi addresses first (virtual adapters like WSL/Hyper-V usually sit on 172.x)
+  const rank = u => /\/\/192\.168\./.test(u) ? 0 : /\/\/10\./.test(u) ? 1 : 2;
+  return out.sort((a, b) => rank(a) - rank(b));
+}
+
+// ---------------- minimal WebSocket (RFC 6455, text frames) ----------------
+const clients = new Map();
+let nextId = 1;
+const COLORS = 6;
+
+server.on('upgrade', (req, socket) => {
+  if (req.url !== '/ws' || !req.headers['sec-websocket-key']) return socket.destroy();
+  const accept = crypto.createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
+  socket.setNoDelay(true);
+  const used = new Set([...clients.values()].map(c => c.color));
+  let color = 0; while (used.has(color) && color < COLORS - 1) color++;
+  const c = { id: nextId++, socket, buf: Buffer.alloc(0), name: null, color, best: 0 };
+  socket.on('data', d => { c.buf = Buffer.concat([c.buf, d]); try { readFrames(c); } catch (e) { socket.destroy(); } });
+  socket.on('close', () => drop(c));
+  socket.on('error', () => drop(c));
+});
+
+function readFrames(c) {
+  for (;;) {
+    const b = c.buf;
+    if (b.length < 2) return;
+    const op = b[0] & 0x0f, masked = b[1] & 0x80;
+    let len = b[1] & 0x7f, off = 2;
+    if (len === 126) { if (b.length < 4) return; len = b.readUInt16BE(2); off = 4; }
+    else if (len === 127) { if (b.length < 10) return; len = Number(b.readBigUInt64BE(2)); off = 10; }
+    if (len > 1 << 20) throw new Error('frame too big');
+    const maskAt = off; if (masked) off += 4;
+    if (b.length < off + len) return;
+    const payload = Buffer.from(b.subarray(off, off + len));
+    if (masked) for (let i = 0; i < payload.length; i++) payload[i] ^= b[maskAt + (i & 3)];
+    c.buf = b.subarray(off + len);
+    if (op === 1) onMessage(c, payload.toString('utf8'));
+    else if (op === 8) { c.socket.end(); return; }
+    else if (op === 9) sendRaw(c, payload, 0xA);
+  }
+}
+function sendRaw(c, data, op = 1) {
+  if (c.socket.destroyed) return;
+  const p = Buffer.isBuffer(data) ? data : Buffer.from(data);
+  let h;
+  if (p.length < 126) h = Buffer.from([0x80 | op, p.length]);
+  else if (p.length < 65536) { h = Buffer.alloc(4); h[0] = 0x80 | op; h[1] = 126; h.writeUInt16BE(p.length, 2); }
+  else { h = Buffer.alloc(10); h[0] = 0x80 | op; h[1] = 127; h.writeBigUInt64BE(BigInt(p.length), 2); }
+  c.socket.write(Buffer.concat([h, p]));
+}
+const send = (c, obj) => sendRaw(c, JSON.stringify(obj));
+function broadcast(obj, except) {
+  const s = JSON.stringify(obj);
+  for (const o of clients.values()) if (o !== except && o.name) sendRaw(o, s);
+}
+const info = c => ({ id: c.id, name: c.name, color: c.color, best: c.best, char: c.char });
+const cleanChar = x => String(x || 'carrot').replace(/[^a-z]/g, '').slice(0, 16) || 'carrot';
+
+// ---------------- game protocol ----------------
+function onMessage(c, text) {
+  let m; try { m = JSON.parse(text); } catch { return; }
+  if (m.t === 'hello' && !c.name) {
+    c.name = String(m.name || 'Carrot').replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 16) || 'Carrot';
+    c.char = cleanChar(m.char);
+    clients.set(c.id, c);
+    send(c, { t: 'welcome', id: c.id, color: c.color, urls: lanUrls(), players: [...clients.values()].filter(o => o !== c && o.name).map(info) });
+    broadcast({ t: 'join', ...info(c) }, c);
+    console.log(`+ ${c.name} joined (${clients.size} online)`);
+  } else if (!c.name) {
+    return;
+  } else if (m.t === 's') {
+    m.id = c.id; broadcast(m, c);                       // state snapshot -> everyone else
+  } else if (m.t === 'fin') {
+    const time = +m.time;
+    if (time > 0) { if (!c.best || time < c.best) c.best = time; broadcast({ t: 'fin', id: c.id, time, best: c.best }); }
+  } else if (m.t === 'char') {
+    c.char = cleanChar(m.char); broadcast({ t: 'char', id: c.id, char: c.char }, c);
+  } else if (m.t === 'race') {
+    broadcast({ t: 'race', by: c.name });               // everyone, including sender, starts the countdown
+    console.log(`> race started by ${c.name}`);
+  }
+}
+function drop(c) {
+  if (!clients.has(c.id)) return;
+  clients.delete(c.id);
+  broadcast({ t: 'leave', id: c.id });
+  console.log(`- ${c.name} left (${clients.size} online)`);
+}
+
+server.listen(PORT, () => {
+  console.log(`Carrot Flight on http://localhost:${PORT}`);
+  for (const u of lanUrls()) console.log(`Friends on your network: ${u}`);
+});

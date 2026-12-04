@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.cf/
+.wrangler/
+.public-url
+.claude/
+*.log
+.cloudflare/

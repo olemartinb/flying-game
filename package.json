@@ -1,0 +1,17 @@
+{
+  "name": "carrot-flight",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "local": "node serve.cjs",
+    "dev": "vite dev",
+    "build": "vite build",
+    "deploy": "bun \"$HOME/.claude/LIFEOS/TOOLS/CfEnv.ts\" deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.0-beta.sha-ad79608dd",
+    "@cloudflare/workers-types": "^5.20261202.1",
+    "cf": "1.0.0-beta.5",
+    "vite": "^8.4.1"
+  }
+}

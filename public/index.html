@@ -2959,6 +2959,14 @@ function onKill() {
   KS.n = KS.t > 0 ? KS.n + 1 : 1; KS.t = 4; KS.streak++;
   if (KS.n === 2) addStyle(300, 'DOUBLE KILL', '#ff8a3a'); else if (KS.n === 3) addStyle(600, 'TRIPLE KILL', '#ff6a2a'); else if (KS.n >= 4) addStyle(1000, 'SALAD SPINNER', '#ff3a3a');
   if (KS.streak === 5) popup('5 IN A ROW: ON FIRE', '#ffb02a'); else if (KS.streak === 10) popup('10 IN A ROW: UNSTOPPABLE', '#ff5a3a');
+  streakReward(KS.streak);
+}
+// kill streaks pay out (the streak ends when you go down): 3 = a chili back, 5 = a short pea storm, 8 = a salad
+// shield, and every 4 after that the storm again
+function streakReward(n) {
+  if (n === 3) { WPN.msl = Math.min(mslMax(), WPN.msl + 1); WPN.mslT = 0; popup('🌶 STREAK 3: CHILI RELOADED', '#ff7a3a'); sfxTone('square', 660, 1320, 0.12, 0.05); }
+  else if (n === 5 || (n > 8 && n % 4 === 0)) { PWR.storm = Math.max(PWR.storm, 5); WPN.heat = 0; WPN.over = false; popup(`⛈ STREAK ${n}: PEA STORM 5 s`, '#ffe04a'); sfxTone('sawtooth', 220, 880, 0.35, 0.05); }
+  else if (n === 8) { PWR.shield = Math.max(PWR.shield, 6); PWR.hitT = 1; popup('🛡 STREAK 8: SALAD SHIELD 6 s', '#5fe6ff'); sfxTone('sine', 260, 520, 0.6, 0.07); }
 }
 const meId = () => NET.id ?? -1e6;          // who I am in missile targeting (offline too: bots aim chilis at me)
 const WPN = { heat: 0, over: false, acc: 1, firing: false, side: 1, msl: 2, mslT: 0, lock: 0, lockT: 0, beepT: 0, wasLocked: false,

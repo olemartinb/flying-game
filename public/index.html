@@ -110,6 +110,11 @@
   #mwarn { position: absolute; top: 15%; width: 100%; text-align: center; font: bold 26px system-ui, sans-serif; color: #ff3a2a; display: none; text-shadow: 0 0 6px #000; }
   #lwarn { position: absolute; top: 15%; width: 100%; text-align: center; font: bold 18px system-ui, sans-serif; color: #ffb02a; display: none; text-shadow: 0 0 6px #000; letter-spacing: 2px; }
   #mwarn small { font-size: 14px; color: #fff; }
+  #feed { position: absolute; right: 18px; bottom: 232px; font: 13px/1.5 system-ui, sans-serif; }
+  #feed div { display: table; margin: 3px 0 0 auto; background: #0008; padding: 1px 8px; border-radius: 4px; }
+  body.touch #feed { bottom: auto; top: calc(max(8px, env(safe-area-inset-top)) + 86px); right: calc(max(10px, env(safe-area-inset-right)) + 112px); font-size: 11px; }
+  body.touch #feed div:nth-last-child(n+4) { display: none; }
+  @media (orientation: portrait) { body.touch #feed { top: 200px; right: 52px; } }
   #ind { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; }      /* over the touch buttons: arrows stay visible */
   body:not(.playing) #ind, body.photo #ind { display: none; }
   #lockmk { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 2px solid #ffe04a; display: none; }
@@ -161,6 +166,7 @@
   <div id="mwarn">⚠ MISSILE ⚠<br><small>X / 🍿 popcorn flares, or out-turn it</small></div>
   <div id="lockmk"><span></span></div><div id="lbp"></div>
   <div id="msg"></div>
+  <div id="feed"></div>
   <div id="marker"></div><div id="mdist"></div><div id="hopmk"></div><div id="hopd"></div>
   <div id="help">
     <b>MOUSE</b> pitch / roll &nbsp; (<b>arrows</b> also)<br>
@@ -2385,6 +2391,7 @@ function onNet(m) {
   else if (m.t === 'hit') takeHit(m.by, m.w);
   else if (m.t === 'kill') {
     const vn = m.id === NET.id ? myName : (NET.remotes.get(m.id)?.name || 'someone');
+    if (m.id !== NET.id) feed((m.by === NET.id ? ME_TAG() : who(NET.remotes.get(m.by)?.name || 'Someone', '#5fe6ff')) + WICON(m.w) + (m.id === NET.id ? ME_TAG() : who(vn, '#5fe6ff')));
     if (m.by === NET.id && m.id !== NET.id) { WPN.kills++; addStyle(500, 'SHOT DOWN ' + vn.toUpperCase(), '#ff5a3a'); sfx.trick(); if (WPN.kills >= 3) unlock('ace'); onKill(); }
     else if (m.id !== NET.id) showMsg(`${NET.remotes.get(m.by)?.name || 'Someone'} shot down ${vn}`, 1.8);
     const r = NET.remotes.get(m.id); if (r) { burst(r.pos, 100, 28, FIRE, 0.7, 1.3); boom(0.4 * clamp(1 - r.pos.distanceTo(P.pos) / 400, 0.05, 1)); }
@@ -2764,7 +2771,8 @@ function takeHit(by, w) {
     WPN.hp = 0; const r = NET.remotes.get(by);
     netSend({ t: 'down', by: by > 0 ? by : 0 }); crash();        // a bot lives only on this screen: nobody else knows its id
     if (r?.bot) { r.k++; for (const b of BOTS.list) b.ai.cool = 5; }
-    showMsg(`SHOT DOWN by ${r ? r.name : 'a rival'}!`, 2.6); burst(P.pos, 120, 30, FIRE, 0.7, 1.4); boom(0.9);
+    showMsg(`SHOT DOWN by ${r ? r.name : 'a rival'}!${r?.bot ? '\n“' + QUIPS[(Math.random() * QUIPS.length) | 0] + '”' : ''}`, 2.8); burst(P.pos, 120, 30, FIRE, 0.7, 1.4); boom(0.9);
+    feed(who(r ? r.name : 'a rival', r?.bot ? '#ffa040' : '#5fe6ff') + WICON(w) + ME_TAG()); WPN.byShot = true;
   }
 }
 function resetCombat() { WPN.hp = 100; WPN.prot = WCFG.prot; WPN.heat = 0; WPN.over = false; WPN.warn = 0; WPN.flash = 0; WPN.hurtT = 9; }
@@ -2964,8 +2972,23 @@ function drawWeapons(dt) {
     const jl = mode === 'fly' ? 'ROLL' : 'JUMP'; if (TB.jump.textContent !== jl) TB.jump.textContent = jl;
     $('thint').textContent = GYRO.on && GYRO.live ? '' : 'drag here to steer';
   }
-  drawIndicators(dt);
+  drawIndicators(dt); stepFeed(dt);
 }
+// ---- kill feed: the last few shoot-downs and crashes (bottom right above the map; beside the map on phones), 6 s each
+const FEED = { el: $('feed'), list: [] };
+const who = (name, c) => `<b style="color:${c}">${esc(name)}</b>`;
+const ME_TAG = () => who(myName || 'You', '#ffe04a');
+const WICON = w => (w === 'msl' ? ' 🌶 ' : w === 'pea' ? ' 🟢 ' : ' ✈ ');
+function feed(html) { FEED.list.push({ html, t: 6 }); if (FEED.list.length > 5) FEED.list.shift(); drawFeed(); }
+function drawFeed() { FEED.el.innerHTML = FEED.list.map(e => `<div style="opacity:${Math.min(1, e.t).toFixed(2)}">${e.html}</div>`).join(''); }
+function stepFeed(dt) {
+  if (!FEED.list.length) return;
+  let fade = false; for (const e of FEED.list) { e.t -= dt; if (e.t < 1) fade = true; }
+  if (fade) { FEED.list = FEED.list.filter(e => e.t > 0); drawFeed(); }
+}
+// what a bot says after it gets you
+const QUIPS = ['Lettuce pray for you.', 'Turnip for what!', 'You got peeled!', 'Beet you to it!', 'Kale-d it!', 'Peas out!',
+  'Romaine calm, it is only a game.', 'That was a-maize-ing.', 'Squash-ed!', 'Orange you glad that is over?', 'Radish-ically outflown!', 'Better luck next thyme.'];
 // ---- red arcs round the crosshair point at whoever just hit you; arrows on the screen edge point at rivals that are
 // off screen (bots orange, players cyan, a chili missile coming for you red), nearest 8 within 1.8 km, with distance
 const IND = { cv: $('ind'), g: $('ind').getContext('2d'), w: 0, h: 0, dpr: 1, dirty: false, hits: [] };
@@ -3158,14 +3181,17 @@ function botMissile(b) {
   sfxNoise(0.7, 0.3 * clamp(1 - b.pos.distanceTo(P.pos) / 600, 0.15, 1), 'lowpass', 1800, 300);
   if (!BOTS.toldMsl) { BOTS.toldMsl = true; showMsg(`CHILI INCOMING! Pop flares (${TOUCH.on ? '🍿' : 'X'}) or break hard`, 2.4); }
 }
-function botHit(b, kind) {
+function botHit(b, kind) {                                  // kind: 'pea' | 'msl'
   if (b.m !== 'fly') return;
   b.hp -= (kind === 'msl' ? WCFG.mslDmg : WCFG.peaDmg) * (b.ace ? 0.5 : 1); b.ai.hurt = 0;
-  if (b.hp <= 0) { b.hp = 0; botDown(b, true); return; }
+  if (b.hp <= 0) { b.hp = 0; botDown(b, true, kind); return; }
   if (b.ai.evade <= 0 && Math.random() < (kind === 'msl' ? 1 : 0.12) * (0.5 + 0.5 * skillOf(b))) botBreak(b, 0.9 + Math.random() * 0.8);
 }
-function botDown(b, byMe) {
+function botDown(b, byMe, kind) {
   b.m = 'crash'; b.fi = false; b.dead = true; b.ai.t = 1e9; b.ai.wreck = 2.5;
+  feed(byMe ? ME_TAG() + WICON(kind) + who(b.name, b.ace ? '#ffd24a' : '#ffa040') : who(b.name, '#ffa040') + ' 💥');
+  // the last bot of a wave goes down in slow motion
+  if (byMe && FUN.slowmo && BOTS.breakT <= 0 && BOTS.list.every(o => o.dead)) slowT = Math.max(slowT, 1.1);
   b.F.omega.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(9);
   burst(b.pos, 100, 28, FIRE, 0.7, 1.3); boom(0.5 * clamp(1 - b.pos.distanceTo(P.pos) / 400, 0.05, 1));
   if (WPN.lock === b.id) { WPN.lock = 0; WPN.lockT = 0; }
@@ -3247,6 +3273,8 @@ function waveCleared() {
 // you went down (shot or splat): your kill streak ends, and the bot wave starts over
 function onMyDown() {
   KS.streak = 0;
+  if (!WPN.byShot && (BOTS.on || humans())) feed(ME_TAG() + ' 💥');
+  WPN.byShot = false;
   if (!BOTS.on) return;
   BOTS.list.forEach((b, i) => { if (b.dead) { b.dead = false; b.ai.t = 3 + i * 1.2; } else { b.hp = 100; b.ai.cool = 5; } });
   if (BOTS.breakT <= 0 && BOTS.list.length) popup(`WAVE ${BOTS.wave} STARTS OVER`, '#ff9a5a');

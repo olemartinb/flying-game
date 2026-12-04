@@ -3032,7 +3032,7 @@ function takeHit(by, w) {
     return;
   }
   const dmg = (w === 'msl' ? WCFG.mslDmg : WCFG.peaDmg) * (by < 0 ? WCFG.botDmg * (1 - 0.15 * perk('hull')) : 1) / Math.sqrt((P.stats || STAT1).tough);
-  WPN.hp -= dmg; WPN.hurtT = 0; WPN.flash = Math.min(1, WPN.flash + (w === 'msl' ? 0.9 : 0.22)); BOTS.hurt = true;
+  WPN.hp -= dmg; WPN.hurtT = 0; WPN.nmN = 0; WPN.flash = Math.min(1, WPN.flash + (w === 'msl' ? 0.9 : 0.22)); BOTS.hurt = true;
   if (w === 'msl') { kick(0.8); boom(0.7); burst(P.pos, 60, 22, FIRE, 0.6, 1); } else { kick(0.1); sfxTone('triangle', 220, 110, 0.06, 0.07); }
   if (WPN.hp <= 0) {
     WPN.hp = 0; const r = NET.remotes.get(by);
@@ -3043,6 +3043,11 @@ function takeHit(by, w) {
     if (r) { KCAM.id = r.id; KCAM.t = 2.4; }
     if (r) { NEM.id = r.id; popup('☠ NEMESIS: ' + r.name.replace(/^(🤖|★ ACE) /, '').toUpperCase(), '#ff4a6a'); }
   }
+}
+// weaving through fire: six peas whizz past inside 3 s without one landing pays BULLET BALLET
+function nearMiss() {
+  WPN.nmN = WPN.nmT > 0 ? (WPN.nmN || 0) + 1 : 1; WPN.nmT = 3;
+  if (WPN.nmN >= 6) { WPN.nmN = 0; addStyle(300, 'BULLET BALLET', '#c8ff6a'); }
 }
 function resetCombat() { WPN.hp = 100; WPN.prot = WCFG.prot; WPN.heat = 0; WPN.over = false; WPN.warn = 0; WPN.flash = 0; WPN.hurtT = 9; PWR.storm = PWR.shield = 0; }
 // power-ups from loot crates: PEA STORM (8 s of faster fire that never overheats) and SALAD SHIELD (10 s bubble that
@@ -3160,7 +3165,7 @@ function stepShots(dt) {
         if (segD2(_w0, s.p, r.pos) < hr * hr) { onMyHit(r, 'pea', s.p); dead = true; break; }
       }
     } else if (!dead && s.owner < 0 && mode === 'fly' && segD2(_w0, s.p, P.pos) < WCFG.peaR * WCFG.peaR) { takeHit(s.owner, 'pea'); dead = true; }   // a bot's pea: decided here
-    else if (!dead && !s.near && mode !== 'crash' && segD2(_w0, s.p, P.pos) < 36) { s.near = true; sfxNoise(0.07, 0.14, 'highpass', 3200, 2200); }
+    else if (!dead && !s.near && mode !== 'crash' && segD2(_w0, s.p, P.pos) < 36) { s.near = true; sfxNoise(0.07, 0.14, 'highpass', 3200, 2200); nearMiss(); }
     if (!dead && (s.p.y < groundHeightAt(s.p) || (((i + WPN.step) & 1) === 0 && hitsWorld(s.p, 0.15)))) {
       dead = true; _pc.setHex(0x8dff3a).multiplyScalar(1.5); for (let k = 0; k < 3; k++) sparks.emit(s.p, (Math.random() - 0.5) * 6, Math.random() * 4, (Math.random() - 0.5) * 6, _pc, 0.4, 0.35);
     }
@@ -3189,7 +3194,7 @@ function updateLock(dt, armed) {
 function stepWeapons(dt, inp) {
   if (mode === 'crash' && WPN.lastMode !== 'crash') onMyDown();
   WPN.lastMode = mode; KS.t = Math.max(0, KS.t - dt);
-  WPN.prot = Math.max(0, WPN.prot - dt); WPN.hurtT += dt; WPN.flareT = Math.max(0, WPN.flareT - dt); WPN.warn = Math.max(0, WPN.warn - dt);
+  WPN.prot = Math.max(0, WPN.prot - dt); WPN.hurtT += dt; WPN.nmT = Math.max(0, (WPN.nmT || 0) - dt); WPN.flareT = Math.max(0, WPN.flareT - dt); WPN.warn = Math.max(0, WPN.warn - dt);
   if (WPN.hurtT > WCFG.regenDelay - perk('mend') && WPN.hp < 100 && mode !== 'crash') WPN.hp = Math.min(100, WPN.hp + WCFG.hpRegen * (1 + 0.5 * perk('mend')) * dt);
   WPN.heat = Math.max(0, WPN.heat - WCFG.peaCool * dt);
   if (WPN.over && WPN.heat < 0.35) WPN.over = false;

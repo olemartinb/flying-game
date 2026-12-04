@@ -2758,7 +2758,8 @@ function onMyHit(r, kind, p) {
   WPN.crossT = 0.12; $('cross').classList.add('hit');
   sfxTone('triangle', kind === 'msl' ? 300 : 1500, kind === 'msl' ? 200 : 1100, 0.07, 0.07);
   burst(p, kind === 'msl' ? 50 : 8, kind === 'msl' ? 26 : 9, [PLAYER_COLORS[r.color % PLAYER_COLORS.length], 0xffffff, 0x8dff3a], 0.45, 0.6);
-  if (kind === 'pea') { WPN.hits++; WPN.hitT = 0; } else addStyle(150, 'CHILI HIT!', '#ff5a3a');
+  if (kind === 'pea') { WPN.hits++; WPN.hitT = 0; WPN.nHit = (WPN.nHit || 0) + 1; } else addStyle(150, 'CHILI HIT!', '#ff5a3a');
+  dmgNum(r, (kind === 'msl' ? WCFG.mslDmg : WCFG.peaDmg) * (r.ace ? 0.5 : 1));
 }
 function takeHit(by, w) {
   if (WPN.prot > 0 || mode === 'menu' || mode === 'crash' || mode === 'countdown') return;
@@ -2905,7 +2906,7 @@ function stepWeapons(dt, inp) {
   if (WPN.firing) {
     WPN.acc += dt * WCFG.peaRate;
     while (WPN.acc >= 1) {
-      WPN.acc -= 1; firePea(P.pos, P.q, P.vel, true, NET.id || 0); WPN.heat += WCFG.peaHeat;
+      WPN.acc -= 1; firePea(P.pos, P.q, P.vel, true, NET.id || 0); WPN.heat += WCFG.peaHeat; WPN.nShot = (WPN.nShot || 0) + 1;
       if (WPN.heat >= 1) { WPN.over = true; WPN.firing = false; sfxNoise(0.4, 0.2, 'highpass', 5000, 1500); showMsg('OVERHEATED', 0.7); break; }
     }
   } else WPN.acc = 1;                                   // the first pea leaves the moment you press
@@ -2993,6 +2994,12 @@ const QUIPS = ['Lettuce pray for you.', 'Turnip for what!', 'You got peeled!', '
 // off screen (bots orange, players cyan, a chili missile coming for you red), nearest 8 within 1.8 km, with distance
 const IND = { cv: $('ind'), g: $('ind').getContext('2d'), w: 0, h: 0, dpr: 1, dirty: false, hits: [] };
 const _iv = new V3();
+// floating damage numbers over whoever you hit; quick pea hits on one target add up into one number
+const DN = [];
+function dmgNum(r, n) {
+  const last = DN.find(d => d.r === r && d.t > 0.65);
+  if (last) { last.n += n; last.t = 1; } else { if (DN.length > 8) DN.shift(); DN.push({ r, n, t: 1 }); }
+}
 const camSpace = p => _iv.copy(p).applyMatrix4(camera.matrixWorldInverse);       // +x right, +y up, -z ahead
 // a camera-space direction as an on-screen angle (canvas: 0 = right, clockwise); dead astern reads as straight down
 const scrAng = v => (v.z > 0 && v.x * v.x + v.y * v.y < 0.02 * v.lengthSq()) ? Math.PI / 2 : Math.atan2(-v.y, v.x);
@@ -3012,6 +3019,18 @@ function drawIndicators(dt) {
     g.strokeStyle = `rgba(255,48,28,${(0.9 * k).toFixed(2)})`; g.lineWidth = h.w === 'msl' ? 11 : 7;
     g.beginPath(); g.arc(cx, cy, R, a - 0.34, a + 0.34); g.stroke(); IND.dirty = true;
   }
+  if (DN.length) {
+    g.font = 'bold 15px system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.8)';
+    for (const d of DN) {
+      d.t -= dt; if (d.t <= 0 || !d.r.ready) continue;
+      _proj.copy(d.r.pos).project(camera); if (_proj.z >= 1) continue;
+      const x = (_proj.x + 1) / 2 * W, y = (1 - _proj.y) / 2 * H - 26 - (1 - d.t) * 36, txt = '-' + Math.round(d.n);
+      g.globalAlpha = Math.min(1, d.t * 2.5); g.strokeText(txt, x, y); g.fillStyle = d.n >= 20 ? '#ff7a3a' : '#ffe04a'; g.fillText(txt, x, y);
+      IND.dirty = true;
+    }
+    g.globalAlpha = 1;
+    for (let i = DN.length - 1; i >= 0; i--) if (DN[i].t <= 0) DN.splice(i, 1);
+  }
   const items = [], me = meId();
   for (const r of NET.remotes.values()) {
     if (!r.ready || r.dead || r.m === 'crash') continue;
@@ -3021,14 +3040,19 @@ function drawIndicators(dt) {
   for (const L of LOOT.items) if (L.on) { const d2 = L.pos.distanceToSquared(P.pos); if (d2 < 1800 * 1800) items.push({ d2, p: L.pos, col: '#7dff8a' }); }
   if (!items.length) return;
   items.sort((a, b) => a.d2 - b.d2);
-  const M = 30, blink = performance.now() % 300 < 160;
+  const M = 30, blink = performance.now() % 300 < 160, placed = [];
   g.font = '600 11px system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.75)';
   for (const it of items.slice(0, 8)) {
     _proj.copy(it.p).project(camera);
     if (_proj.z < 1 && Math.abs(_proj.x) < 0.96 && Math.abs(_proj.y) < 0.96) continue;          // on screen: its name tag does the job
     const a = scrAng(camSpace(it.p)), dx = Math.cos(a), dy = Math.sin(a);
     const t = Math.min((cx - M) / Math.max(1e-4, Math.abs(dx)), (cy - M) / Math.max(1e-4, Math.abs(dy)));
-    const x = cx + dx * t, y = cy + dy * t, sz = it.msl ? 14 : 10;
+    let x = cx + dx * t, y = cy + dy * t;
+    const side = (cx - M) / Math.max(1e-4, Math.abs(dx)) <= (cy - M) / Math.max(1e-4, Math.abs(dy)), sz = it.msl ? 14 : 10;   // side: on the left/right edge
+    for (let k = 0; k < 6 && placed.some(([px, py]) => Math.abs(px - x) < 24 && Math.abs(py - y) < 24); k++) {
+      if (side) y = clamp(y + (y < cy ? 26 : -26), M, H - M); else x = clamp(x + (x < cx ? 26 : -26), M, W - M);
+    }
+    placed.push([x, y]);
     g.save(); g.translate(x, y); g.rotate(a); g.globalAlpha = it.msl ? (blink ? 1 : 0.45) : 0.92; g.fillStyle = it.col;
     g.beginPath(); g.moveTo(sz, 0); g.lineTo(-sz * 0.7, sz * 0.75); g.lineTo(-sz * 0.3, 0); g.lineTo(-sz * 0.7, -sz * 0.75); g.closePath();
     g.stroke(); g.fill();
@@ -3085,7 +3109,7 @@ function removeBot(b) {
 }
 function setBots(on) {
   BOTS.on = on; BOTS.wave = 1; BOTS.breakT = 0;
-  if (!on) { while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]); clearLoot(); } else assignAces();
+  if (!on) { while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]); clearLoot(); } else { assignAces(); waveStats(); }
   const n = waveSize();
   showMsg(on ? `WAVE 1: ${n} sparring bot${n > 1 ? 's' : ''} incoming!\n${TOUCH.on ? 'Tap 🤖' : 'B'} sends them home` : 'Bots sent home', 1.8);
   document.querySelector('#tsmall [data-a=bots]')?.classList.toggle('on', on);
@@ -3262,8 +3286,14 @@ function stepBot(b, dt, hunting) {
   if (A.lockT > WCFG.lockTime * 1.6 && A.mslT <= 0) botMissile(b);
   if (hitsWorld(b.pos, 1.2)) botDown(b, false);
 }
+function waveStats() { BOTS.s0 = WPN.nShot || 0; BOTS.h0 = WPN.nHit || 0; }
 function waveCleared() {
-  const w = BOTS.wave;
+  const w = BOTS.wave, fired = (WPN.nShot || 0) - (BOTS.s0 || 0), hit = (WPN.nHit || 0) - (BOTS.h0 || 0);
+  if (fired >= 5) {
+    const pct = Math.round(100 * hit / fired);
+    popup(`ACCURACY ${pct}% · ${hit}/${fired} PEAS`, '#8dff3a');
+    if (pct >= 40) addStyle(10 * pct, 'SHARPSHOOTER', '#8dff3a');
+  }
   addStyle(250 * w, `WAVE ${w} CLEARED`, '#5fe6ff'); sfx.ring(Math.min(9, w + 3));
   if (w > BOTS.best) { BOTS.best = w; LS.setItem('carrotWave', String(w)); if (w > 1) popup(`NEW BEST: WAVE ${w}`, '#5fe6ff'); }
   if (w >= 5) unlock('wave5');
@@ -3278,6 +3308,7 @@ function onMyDown() {
   if (!BOTS.on) return;
   BOTS.list.forEach((b, i) => { if (b.dead) { b.dead = false; b.ai.t = 3 + i * 1.2; } else { b.hp = 100; b.ai.cool = 5; } });
   if (BOTS.breakT <= 0 && BOTS.list.length) popup(`WAVE ${BOTS.wave} STARTS OVER`, '#ff9a5a');
+  waveStats();
 }
 // ---- loot: a bot you shoot down drops a crate on a parachute (an ace always, the rest half the time). Fly or run
 // through it for a chili missile (up to 4) and +30 health. Crates drift down, sit where they land, and go after 30 s.
@@ -3329,7 +3360,7 @@ function stepBots(dt) {
       const n = waveSize();
       while (BOTS.list.length < n) addBot();
       BOTS.list.forEach((b, i) => { if (b.dead) { b.dead = false; b.ai.t = 0.4 + i * 1.2; } });
-      const ace = assignAces();
+      const ace = assignAces(); waveStats();
       showMsg(`WAVE ${BOTS.wave}: ${n} BOTS${ace ? '\n★ ACE ' + ace.base.toUpperCase() + ' LEADS THEM' : ''}`, ace ? 2.8 : 2); sfx.combo();
     }
   } else {

@@ -2589,7 +2589,7 @@ const ACH = [
   ['photo', '📷', 'Paparazzi', 'Snap a photo in photo mode (P)'],
   ['train', '🚝', 'Train Surfer', 'Land on the roof of the sky train'], ['commuter', '🎫', 'Commuter', 'Ride the sky train for a whole minute'],
   ['mindgap', '🚧', 'Mind the Gap', 'Get hit by the sky train'], ['balloon', '🎈', 'Balloon Hopper', 'Bounce across 3 hot-air balloons in a row'],
-  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['daily', '📅', 'Daily Grind', 'Finish all three daily challenges in one day'], ['dodge', '🌀', 'Rolled With It', 'Barrel-roll out of a chili missile'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['golden', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
+  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['daily', '📅', 'Daily Grind', 'Finish all three daily challenges in one day'], ['wave10', '🛸', 'Bot Slayer', 'Clear wave 10 of the sparring bots'], ['dodge', '🌀', 'Rolled With It', 'Barrel-roll out of a chili missile'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['golden', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
 ];
 const ACH_GOT = new Set((() => { try { return JSON.parse(LS.getItem('carrotAch') || '[]'); } catch { return []; } })());
 let achT = 0;
@@ -2637,6 +2637,7 @@ const DAILY = [
   { id: 'twist', i: '🎲', n: 'TWISTED', t: 'Beat 2 wave twists', g: 2, k: 'c', re: / BEATEN$/ },
   { id: 'flawless', i: '✨', n: 'FLAWLESS', t: 'Clear a bot wave without a scratch', g: 1, k: 'c', re: /^FLAWLESS/ },
   { id: 'loot', i: '📦', n: 'LOOTER', t: 'Grab 4 loot crates', g: 4, k: 'c' },
+  { id: 'vroll', i: '🎉', n: 'VICTORY ROLL', t: 'Barrel-roll right after clearing a bot wave', g: 1, k: 'c', re: /^VICTORY ROLL/ },
   { id: 'close', i: '😬', n: 'CLOSE CALLS', t: 'Pull off 5 close calls', g: 5, k: 'f', re: /CLOSE CALL$/ },
   { id: 'loop', i: '➰', n: 'LOOPY', t: 'Fly 3 loops', g: 3, k: 'f', re: /LOOP$/ },
   { id: 'hop', i: '🚁', n: 'ROOF HOPPER', t: 'Land on 2 rooftop beacons', g: 2, k: 'f', re: /^ROOFTOP HOP/ },
@@ -2672,7 +2673,7 @@ function daily(id, n = 1) {
   if (v >= c.g) {
     DLY.done.push(id); popup(`DAILY ✓ ${c.i} ${c.n}`, '#ffd24a');
     sfxTone('triangle', 660, 660, 0.12, 0.1); sfxTone('triangle', 880, 880, 0.25, 0.1, 0.09);
-    if (DLY.done.length === DLY.list.length) {
+    if (DLY.list.every(x => DLY.done.includes(x.id))) {
       const st = dailyStreak(); st.n = st.last === DLY.day ? st.n : st.n + 1; st.last = DLY.day; LS.setItem('carrotStreak', JSON.stringify(st));
       popup(`ALL 3 DAILIES DONE · 🔥 ${st.n}-DAY STREAK`, '#ff9a2e'); unlock('daily');
     }
@@ -3303,7 +3304,7 @@ function newBot(prefix = '🤖 ') {
   const b = NET.remotes.get(id), F = makeFlightState(); b.base = base;
   F.pos = b.pos; F.q = b.q; F.vel = b.vel; F.stats = statsOf(char);       // the flight model moves the bot's own vectors
   Object.assign(b, { bot: true, F, k: 0, hp: 100, m: 'crash', ready: false, prev: new V3(),
-    ai: { t: 0.6 + BOTS.list.length * 1.8, wreck: 0, av: new V3(), ev: new V3(), wp: new V3() } });
+    ai: { t: 0.6 + BOTS.list.length * (BOTS.form ? 0.1 : 1.8), wreck: 0, av: new V3(), ev: new V3(), wp: new V3() } });
   return b;
 }
 function addBot() { BOTS.list.push(newBot()); }
@@ -3333,7 +3334,8 @@ function setBots(on) {
   const carded = !on && BOTS.on && sessionCard();
   BOTS.on = on; BOTS.wave = 1; BOTS.breakT = 0; BOTS.mod = '';
   BOTS.ses = on ? { t: performance.now(), k: 0, ace: 0, boss: 0, gold: 0, w: 0, s0: WPN.nShot || 0, h0: WPN.nHit || 0, st: 0 } : null;
-  if (!on) { while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]); clearLoot(); dropRunner(); } else { assignAces(); waveStats(); }
+  BOTS.form = null;
+  if (!on) { while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]); clearLoot(); dropRunner(); } else { assignAces(); waveStats(); popup(formUp(waveSize()), '#ff9a5a'); }
   const n = waveSize();
   showMsg(on ? `WAVE 1: ${n} sparring bot${n > 1 ? 's' : ''} incoming!\n${TOUCH.on ? 'Tap 🤖' : 'B'} sends them home` : carded ? '' : 'Bots sent home', 1.8);
   document.querySelector('#tsmall [data-a=bots]')?.classList.toggle('on', on);
@@ -3342,16 +3344,34 @@ function botWaypoint(b) {          // patrol: somewhere high over the city, not 
   const a = Math.random() * PI * 2, d = 250 + Math.random() * 450;
   b.ai.wp.set(clamp(P.pos.x + Math.cos(a) * d, CITY.x0 + 300, CITY.x1 - 300), 130 + Math.random() * 110, clamp(P.pos.z + Math.sin(a) * d, CITY.z0 + 300, CITY.z1 - 300));
 }
-function spawnBot(b) {             // 650-1000 m out, above the roofs, level and heading your way
-  const A = b.ai, a = Math.random() * PI * 2, d = 650 + Math.random() * 350;
-  b.pos.set(clamp(P.pos.x + Math.cos(a) * d, CITY.x0 + 250, CITY.x1 - 250), Math.max(150, P.pos.y + 40) + Math.random() * 60, clamp(P.pos.z + Math.sin(a) * d, CITY.z0 + 250, CITY.z1 - 250));
+// waves fly in as a V: the lead (the ace or boss) at the point, the rest stepped back on both wings, all on one heading
+// until they're about 420 m out, then they break and fight. The callout says where they're coming from, pilot style.
+function formUp(n) {
+  const a = Math.random() * PI * 2, d = 820;
+  const x = clamp(P.pos.x + Math.cos(a) * d, CITY.x0 + 300, CITY.x1 - 300), z = clamp(P.pos.z + Math.sin(a) * d, CITY.z0 + 300, CITY.z1 - 300);
+  const y = Math.max(160, P.pos.y + 20 + Math.random() * 120);
+  BOTS.form = { p: new V3(x, y, z), dir: new V3(P.pos.x - x, 0, P.pos.z - z).normalize(), k: 0, left: n };
+  _jv.set(0, 0, -1).applyQuaternion(P.q).setY(0).normalize();
+  const vx = x - P.pos.x, vz = z - P.pos.z, ang = Math.atan2(-vx * _jv.z + vz * _jv.x, vx * _jv.x + vz * _jv.z);
+  const clock = (((Math.round(ang / (PI / 6)) % 12) + 12) % 12) || 12;
+  return `BANDITS ${clock} O'CLOCK${y > P.pos.y + 60 ? ' HIGH' : y < P.pos.y - 60 ? ' LOW' : ''}`;
+}
+function spawnBot(b) {             // 650-1000 m out, above the roofs, level and heading your way (or in the wave's V)
+  const A = b.ai, a = Math.random() * PI * 2, d = 650 + Math.random() * 350, F0 = BOTS.form, formed = !!(F0 && F0.left > 0 && !b.runner);
+  if (formed) {
+    const k = F0.k++, row = Math.ceil(k / 2), side = k % 2 ? 1 : -1;
+    _jv.set(-F0.dir.z, 0, F0.dir.x);
+    b.pos.copy(F0.p).addScaledVector(F0.dir, -row * 16).addScaledVector(_jv, side * row * 15); b.pos.y += row * 2;
+    if (!--F0.left) BOTS.form = null;
+  } else b.pos.set(clamp(P.pos.x + Math.cos(a) * d, CITY.x0 + 250, CITY.x1 - 250), Math.max(150, P.pos.y + 40) + Math.random() * 60, clamp(P.pos.z + Math.sin(a) * d, CITY.z0 + 250, CITY.z1 - 250));
   for (let k = 0; k < 12 && hitsWorld(b.pos, 10); k++) b.pos.y += 40;
-  _jt.copy(P.pos).sub(b.pos).setY(0).normalize();
+  if (formed) _jt.copy(F0.dir); else _jt.copy(P.pos).sub(b.pos).setY(0).normalize();
   b.q.setFromAxisAngle(UPV, Math.atan2(-_jt.x, -_jt.z));
   b.vel.copy(_jt).multiplyScalar(70); b.prev.copy(b.vel); b.acc.set(0, 0, 0);
   b.F.omega.set(0, 0, 0); b.F.throttle = 1; b.F.boost = 1; b.ai.fled = false;
   b.hp = 100; b.m = 'fly'; b.ready = true; b.fi = false; b.dead = false;
   Object.assign(A, { think: 0, avoid: 0, evade: 0, cool: 1.5, heat: 0, over: false, lockT: 0, mslT: 6 + Math.random() * 6, flareT: 0, hurt: 9, gh: 0, jx: 0, jy: 0, jT: 0, beep: 0, smoke: 0 });
+  A.form = formed ? 7 : 0; A.fd = formed ? F0.dir : null;
   botWaypoint(b);
 }
 // point the nose along d like a pilot: far off the nose, roll the target overhead and pull; close to it, level the
@@ -3501,6 +3521,7 @@ function stepBot(b, dt, hunting) {
   let aiming = false;
   if (A.avoid > 0) _jd.copy(A.av);
   else if (A.evade > 0) _jd.copy(A.ev);
+  else if (A.form > 0 && dist > 420) { A.form -= dt; _jd.copy(A.fd); }
   else if (b.runner && dist < 800) {                                   // the golden runner: away from you, weaving
     _jd.copy(_jt).multiplyScalar(-1 / Math.max(dist, 1)); _jd.x += Math.sin(performance.now() / 650) * 0.4; _jd.y += 0.06;
   } else if (engage) {
@@ -3573,12 +3594,15 @@ function waveCleared() {
   if (!BOTS.hurt) { addStyle(150 * w, 'FLAWLESS: NOT A SCRATCH', '#bff4ff'); if (w >= 3) unlock('flawless'); }
   if (w > BOTS.best) { BOTS.best = w; LS.setItem('carrotWave', String(w)); if (w > 1) popup(`NEW BEST: WAVE ${w}`, '#5fe6ff'); }
   if (w >= 5) unlock('wave5');
+  if (w >= 10) unlock('wave10');
+  BOTS.vrT = 3.5;
+  if (+(LS.getItem('carrotVR') || 0) < 3) { LS.setItem('carrotVR', String(+(LS.getItem('carrotVR') || 0) + 1)); popup(TOUCH.on ? 'TAP JUMP FOR A VICTORY ROLL' : 'SPACE FOR A VICTORY ROLL', '#ffd24a'); }
   BOTS.wave++; BOTS.breakT = 4;
   WPN.hp = 100; WPN.msl = 2;           // patched up and rearmed for the next one
 }
 // you went down (shot or splat): your kill streak ends, and the bot wave starts over
 function onMyDown() {
-  KS.streak = 0; PWR.storm = PWR.shield = 0;
+  KS.streak = 0; PWR.storm = PWR.shield = 0; BOTS.form = null;
   if (!WPN.byShot && (BOTS.on || humans())) feed(ME_TAG() + ' 💥');
   WPN.byShot = false;
   if (!BOTS.on) return;
@@ -3640,16 +3664,17 @@ function stepLoot(dt) {
   }
 }
 function stepBots(dt) {
-  stepLoot(dt);
+  stepLoot(dt); if (BOTS.vrT > 0) BOTS.vrT -= dt;
   if (!BOTS.on) {                   // alone in the sky for a while: suggest them, once
     if (!BOTS.hinted && mode === 'fly' && !humans() && (BOTS.hintT += dt) > 25) { BOTS.hinted = true; popup(TOUCH.on ? 'ALONE? TAP 🤖 FOR SPARRING BOTS' : 'ALONE? PRESS B FOR SPARRING BOTS', '#ff9a5a'); }
     return;
   }
   if (BOTS.breakT > 0) {             // a breather between waves, then the next one rolls in
     if ((BOTS.breakT -= dt) <= 0) {
-      const n = waveSize();
+      const n = waveSize(), call = formUp(n);
       while (BOTS.list.length < n) addBot();
-      BOTS.list.forEach((b, i) => { if (b.dead) { b.dead = false; b.ai.t = 0.4 + i * 1.2; } });
+      BOTS.list.forEach((b, i) => { if (b.dead) { b.dead = false; b.ai.t = 0.4 + i * 0.1; } });
+      popup(call, '#ff9a5a');
       const lead = assignAces(), M = rollMod(); waveStats();
       let tail = !lead ? '' : lead.boss ? '\n👑 BOSS ' + lead.base.toUpperCase() + ' IS HERE' : '\n★ ACE ' + lead.base.toUpperCase() + ' LEADS THEM';
       if (M) { tail += `\n${M.i} ${M.n}: ${M.d}`; popup(`TWIST: ${M.n}`, M.c); }
@@ -4885,6 +4910,7 @@ function barrelRoll(inp, dt) {
   if (inp.jump && !BR.held && BR.t <= 0 && BR.cd <= 0 && launchT <= 0 && P.speed > 18) {
     BR.dir = Math.abs(inp.roll) > 0.15 ? Math.sign(inp.roll) : (BR.alt = -BR.alt);
     BR.t = 1.4; BR.done = 0; sfx.whoosh(); kick(0.15);
+    if (BOTS.vrT > 0) { BOTS.vrT = 0; addStyle(300, 'VICTORY ROLL', '#ffd24a'); LS.setItem('carrotVR', '3'); }
   }
   BR.held = inp.jump;
   if (BR.t <= 0) return inp;
@@ -5317,7 +5343,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, TOUCH, PAD, MODS, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, PAD, MODS, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

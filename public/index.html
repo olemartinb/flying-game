@@ -110,6 +110,8 @@
   #mwarn { position: absolute; top: 15%; width: 100%; text-align: center; font: bold 26px system-ui, sans-serif; color: #ff3a2a; display: none; text-shadow: 0 0 6px #000; }
   #lwarn { position: absolute; top: 15%; width: 100%; text-align: center; font: bold 18px system-ui, sans-serif; color: #ffb02a; display: none; text-shadow: 0 0 6px #000; letter-spacing: 2px; }
   #mwarn small { font-size: 14px; color: #fff; }
+  #ind { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; }      /* over the touch buttons: arrows stay visible */
+  body:not(.playing) #ind, body.photo #ind { display: none; }
   #lockmk { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 2px solid #ffe04a; display: none; }
   #lockmk span { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); font-size: 11px; white-space: nowrap; color: inherit; }
   #lockmk.locked { border-color: #ff3a2a; color: #ff3a2a; border-width: 3px; }
@@ -139,6 +141,7 @@
 </head>
 <body>
 <div id="vig"></div><div id="hurt"></div><div id="whiteout"></div><div id="ach"></div><div id="photohint"></div><div id="shot"></div>
+<canvas id="ind"></canvas>
 <div id="hud">
   <div id="scorebox"><div id="score"></div><div id="combo"></div><div id="cbar"><div id="cbarIn"></div></div></div>
   <div id="pops"></div>
@@ -479,9 +482,10 @@ function speckle(g, x, y, w, h, n, a, light) {
   }
 }
 
+const CL = { glows: [], detail: [], glowOn: false };     // chunked city/park detail (see chunked below)
 // park clutter (bushes and rocks, no collision): low flying feels fast
 {
-  const N = 2400, im = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), N);
+  const N = 2400, BM = [], BC = [];
   const m4 = new THREE.Matrix4(), q = new Q(), s = new V3(), p = new V3(), col = new THREE.Color(), eu = new THREE.Euler();
   let seed = 99; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < N; i++) {
@@ -490,10 +494,11 @@ function speckle(g, x, y, w, h, n, a, light) {
     if ((p.x - LAKE.x) ** 2 + (p.z - LAKE.z) ** 2 < (LAKE.r + 8) ** 2) p.x -= 2 * (LAKE.r + 10) * Math.sign(p.x - LAKE.x || 1);
     q.setFromEuler(eu.set(r() * 3, r() * 3, r() * 3));
     s.set(sc * (1 + r() * 0.6), sc * (bush ? 1.1 : 0.55), sc * (1 + r() * 0.6));
-    im.setMatrixAt(i, m4.compose(p, q, s));
-    im.setColorAt(i, col.setHex(bush ? 0x4f7d2f : 0x8f8c82).offsetHSL(0, 0, (r() - 0.5) * 0.12));
+    BM.push(m4.compose(p, q, s).clone());
+    BC.push(col.setHex(bush ? 0x4f7d2f : 0x8f8c82).offsetHSL(0, 0, (r() - 0.5) * 0.12).clone());
   }
-  im.receiveShadow = true; scene.add(im);
+  chunked(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), N, i => [BM[i].elements[12], BM[i].elements[14]],
+    (m, j, i) => { m.setMatrixAt(j, BM[i]); m.setColorAt(j, BC[i]); }, false, 350);
 }
 
 // ===================== COURSE + CITY SOLIDS =====================
@@ -1052,10 +1057,7 @@ function distToCourse(x, z) {
   return Math.sqrt(best);
 }
 {
-  const N = 1500, r = seeded(4242);
-  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.55, 1, 6), new THREE.MeshLambertMaterial({ color: 0x6b4a2e }), N);
-  const pine = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 7), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), N);
-  const round = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), N);
+  const N = 1500, r = seeded(4242), TRK = [], PIN = [], RND = [];
   const m4 = new THREE.Matrix4(), q = new Q(), sc = new V3(), p = new V3(), col = new THREE.Color();
   let nt = 0, np = 0, nr = 0;
   for (let tries = 0; nt < N && tries < 40000; tries++) {
@@ -1067,30 +1069,36 @@ function distToCourse(x, z) {
     if (MUSH.some(([mx, mz, , R]) => (x - mx) ** 2 + (z - mz) ** 2 < (R + 6) ** 2)) continue;
     if (boxesNear(x, z, 8).some(b => x > b.min.x - 6 && x < b.max.x + 6 && z > b.min.z - 6 && z < b.max.z + 6)) continue;
     const h = 9 + r() * 16, w = 3 + r() * 3.5;
-    trunk.setMatrixAt(nt++, m4.compose(p.set(x, h * 0.25, z), q.identity(), sc.set(1 + w * 0.1, h * 0.5, 1 + w * 0.1)));
+    TRK.push([m4.compose(p.set(x, h * 0.25, z), q.identity(), sc.set(1 + w * 0.1, h * 0.5, 1 + w * 0.1)).clone()]); nt++;
     if (r() < 0.62) {
-      pine.setMatrixAt(np, m4.compose(p.set(x, h * 0.62, z), q.setFromAxisAngle(UPV, r() * 6), sc.set(w, h * 0.82, w)));
-      pine.setColorAt(np++, col.setHex(0x2f5d2a).offsetHSL((r() - 0.5) * 0.05, 0, (r() - 0.5) * 0.08));
+      const mm = m4.compose(p.set(x, h * 0.62, z), q.setFromAxisAngle(UPV, r() * 6), sc.set(w, h * 0.82, w)).clone();
+      PIN.push([mm, col.setHex(0x2f5d2a).offsetHSL((r() - 0.5) * 0.05, 0, (r() - 0.5) * 0.08).clone()]); np++;
     } else {
-      round.setMatrixAt(nr, m4.compose(p.set(x, h * 0.55 + w * 0.4, z), q.setFromAxisAngle(UPV, r() * 6), sc.set(w * 1.25, w * 1.15, w * 1.25)));
+      const mm = m4.compose(p.set(x, h * 0.55 + w * 0.4, z), q.setFromAxisAngle(UPV, r() * 6), sc.set(w * 1.25, w * 1.15, w * 1.25)).clone();
       const autumn = r();
-      round.setColorAt(nr++, col.setHex(autumn < 0.12 ? 0xd2762a : autumn < 0.2 ? 0xd9a83a : 0x4f8a2e).offsetHSL(0, 0, (r() - 0.5) * 0.08));
+      RND.push([mm, col.setHex(autumn < 0.12 ? 0xd2762a : autumn < 0.2 ? 0xd9a83a : 0x4f8a2e).offsetHSL(0, 0, (r() - 0.5) * 0.08).clone()]); nr++;
     }
   }
-  trunk.count = nt; pine.count = np; round.count = nr;
-  for (const m of [trunk, pine, round]) { m.castShadow = true; m.receiveShadow = true; scene.add(m); }
+  // 500 m chunks with a draw distance, like the city detail (trunks hide under the crowns long before the crowns go)
+  const put = (L, geo, mat, far) => chunked(geo, mat, L.length, i => [L[i][0].elements[12], L[i][0].elements[14]],
+    (m, j, i) => { m.setMatrixAt(j, L[i][0]); if (L[i][1]) m.setColorAt(j, L[i][1]); }, true, far);
+  put(TRK, new THREE.CylinderGeometry(0.35, 0.55, 1, 6), new THREE.MeshLambertMaterial({ color: 0x6b4a2e }), 700);
+  put(PIN, new THREE.ConeGeometry(1, 1, 7), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), 1500);
+  put(RND, new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), 1500);
 }
 
 // ===================== CITY LIFE: street trees, lamps, rooftops, traffic =====================
-// Thousands of small things, split into 1.2 km neighbourhood chunks so the renderer (and the shadow pass) skips what is off screen.
-const CL = { glows: [] };
-function chunked(geo, mat, n, xz, fill, shadow = false) {
-  const cells = new Map(), CS = 1200, out = [];
+// Thousands of small things, split into 500 m neighbourhood chunks so the renderer (and the shadow pass) skips what is off screen.
+// Each kind also gets a draw distance (to the chunk's nearest edge): a 15 cm lamp post is under a pixel long before the fog
+// hides it, so far chunks of small stuff are switched off in cullDetail(). Phones get 25% shorter distances.
+function chunked(geo, mat, n, xz, fill, shadow = false, far = Infinity, CS = 500) {
+  const cells = new Map(), out = [];
   for (let i = 0; i < n; i++) { const [x, z] = xz(i), k = Math.floor(x / CS) * 1000 + Math.floor(z / CS); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(i); }
   for (const list of cells.values()) {
     const m = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((i, j) => fill(m, j, i));
-    m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); out.push(m);
+    m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); m.matrixAutoUpdate = false; m.updateMatrix(); scene.add(m); out.push(m);
+    if (far < Infinity) CL.detail.push({ m, c: m.boundingSphere.center, r: m.boundingSphere.radius, far: far * (COARSE ? 0.75 : 1) });
   }
   return out;
 }
@@ -1103,32 +1111,32 @@ function chunked(geo, mat, n, xz, fill, shadow = false) {
   for (let i = 0; i < nT; i++) TD.push([5 + rr() * 4, 2 + rr() * 1.6, rr() * 6, rr() < 0.15 ? 0x8c9a3a : 0x4b7f2c, (rr() - 0.5) * 0.04, (rr() - 0.5) * 0.1]);
   const txz = i => [T[i * 2], T[i * 2 + 1]];
   chunked(new THREE.CylinderGeometry(0.18, 0.28, 1, 5), new THREE.MeshLambertMaterial({ color: 0x5e4630 }), nT, txz, (m, j, i) => {
-    const h = TD[i][0]; m.setMatrixAt(j, m4.compose(p.set(T[i * 2], h * 0.3, T[i * 2 + 1]), q.identity(), s.set(1, h * 0.6, 1))); }, true);
+    const h = TD[i][0]; m.setMatrixAt(j, m4.compose(p.set(T[i * 2], h * 0.3, T[i * 2 + 1]), q.identity(), s.set(1, h * 0.6, 1))); }, true, 450);
   chunked(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), nT, txz, (m, j, i) => {
     const [h, w, rot, hex, dh, dl] = TD[i];
     m.setMatrixAt(j, m4.compose(p.set(T[i * 2], h * 0.62 + w * 0.5, T[i * 2 + 1]), q.setFromAxisAngle(UPV, rot), s.set(w, w * 1.1, w)));
-    m.setColorAt(j, col.setHex(hex).offsetHSL(dh, 0, dl)); }, true);
+    m.setColorAt(j, col.setHex(hex).offsetHSL(dh, 0, dl)); }, true, 1000);
   const grassM = new THREE.MeshLambertMaterial({ color: 0x5f8b3c, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   chunked(new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2), grassM, pp.length, i => [pp[i][0], pp[i][1]], (m, j, i) => {
-    const [x0, z0, x1, z1] = pp[i]; m.setMatrixAt(j, m4.compose(p.set((x0 + x1) / 2, 0.06, (z0 + z1) / 2), q.identity(), s.set(x1 - x0, 1, z1 - z0))); });
+    const [x0, z0, x1, z1] = pp[i]; m.setMatrixAt(j, m4.compose(p.set((x0 + x1) / 2, 0.06, (z0 + z1) / 2), q.identity(), s.set(x1 - x0, 1, z1 - z0))); }, false, Infinity, 1e6);
   // street lamps: steel pole + arm, a head that glows at night, a pool of light on the road
   const L = STREET.lamps, nL = L.length / 4, lxz = i => [L[i * 4], L[i * 4 + 1]];
   const lampM = i => m4.compose(p.set(L[i * 4], 0, L[i * 4 + 1]), q.setFromAxisAngle(UPV, Math.atan2(-L[i * 4 + 3], L[i * 4 + 2])), one);
-  chunked(mergeGeometries([new THREE.CylinderGeometry(0.09, 0.15, 8, 6).translate(0, 4, 0), new THREE.BoxGeometry(2.5, 0.1, 0.1).translate(1.2, 7.9, 0)]), new THREE.MeshLambertMaterial({ color: 0x3a3f44 }), nL, lxz, (m, j, i) => m.setMatrixAt(j, lampM(i)));
+  chunked(mergeGeometries([new THREE.CylinderGeometry(0.09, 0.15, 8, 6).translate(0, 4, 0), new THREE.BoxGeometry(2.5, 0.1, 0.1).translate(1.2, 7.9, 0)]), new THREE.MeshLambertMaterial({ color: 0x3a3f44 }), nL, lxz, (m, j, i) => m.setMatrixAt(j, lampM(i)), false, 350);
   CL.headMat = new THREE.MeshBasicMaterial({ color: 0x8a8a86 });
-  chunked(new THREE.BoxGeometry(0.9, 0.18, 0.42).translate(2.3, 7.8, 0), CL.headMat, nL, lxz, (m, j, i) => m.setMatrixAt(j, lampM(i)));
+  chunked(new THREE.BoxGeometry(0.9, 0.18, 0.42).translate(2.3, 7.8, 0), CL.headMat, nL, lxz, (m, j, i) => m.setMatrixAt(j, lampM(i)), false, 350);
   CL.glowMat = new THREE.MeshBasicMaterial({ map: softDot, color: 0xffc78a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   CL.glows = chunked(new THREE.PlaneGeometry(17, 17).rotateX(-PI / 2), CL.glowMat, nL, lxz, (m, j, i) =>
-    m.setMatrixAt(j, m4.compose(p.set(L[i * 4] + L[i * 4 + 2] * 2.3, 0.05, L[i * 4 + 1] + L[i * 4 + 3] * 2.3), q.identity(), one)));
-  for (const g of CL.glows) { g.receiveShadow = false; g.visible = false; }
+    m.setMatrixAt(j, m4.compose(p.set(L[i * 4] + L[i * 4 + 2] * 2.3, 0.05, L[i * 4 + 1] + L[i * 4 + 3] * 2.3), q.identity(), one)), false, 900);
+  for (const g of CL.glows) { g.receiveShadow = false; g.visible = false; g.userData.night = true; }
   // rooftops: plant rooms, water towers, spires, helipads
   const ac = ROOF.ac;
   chunked(boxGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), ac.length, i => [ac[i][0], ac[i][2]], (m, j, i) => {
     const [x, y, z, sx, sy, sz] = ac[i]; m.setMatrixAt(j, m4.compose(p.set(x, y, z), q.identity(), s.set(sx, sy, sz)));
-    m.setColorAt(j, col.setHex((i * 7919) % 10 < 3 ? 0x8d9296 : 0xb4b8ba).offsetHSL(0, 0, (((i * 104729) % 100) / 100 - 0.5) * 0.12)); });
+    m.setColorAt(j, col.setHex((i * 7919) % 10 < 3 ? 0x8d9296 : 0xb4b8ba).offsetHSL(0, 0, (((i * 104729) % 100) / 100 - 0.5) * 0.12)); }, false, 700);
   const wt = ROOF.wt, wtM = i => { const [x, y, z, sc, rot] = wt[i]; return m4.compose(p.set(x, y, z), q.setFromAxisAngle(UPV, rot), s.set(sc, sc, sc)); };
-  chunked(mergeGeometries([new THREE.CylinderGeometry(2.2, 2.2, 4.2, 12).translate(0, 5.3, 0), new THREE.ConeGeometry(2.5, 1.8, 12).translate(0, 8.3, 0)]), new THREE.MeshLambertMaterial({ color: 0x7a5d42 }), wt.length, i => [wt[i][0], wt[i][2]], (m, j, i) => m.setMatrixAt(j, wtM(i)), true);
-  chunked(mergeGeometries([0, 1, 2, 3].map(k => new THREE.BoxGeometry(0.25, 3.2, 0.25).translate(Math.cos(k * PI / 2 + PI / 4) * 1.6, 1.6, Math.sin(k * PI / 2 + PI / 4) * 1.6))), new THREE.MeshLambertMaterial({ color: 0x2c2c2c }), wt.length, i => [wt[i][0], wt[i][2]], (m, j, i) => m.setMatrixAt(j, wtM(i)));
+  chunked(mergeGeometries([new THREE.CylinderGeometry(2.2, 2.2, 4.2, 12).translate(0, 5.3, 0), new THREE.ConeGeometry(2.5, 1.8, 12).translate(0, 8.3, 0)]), new THREE.MeshLambertMaterial({ color: 0x7a5d42 }), wt.length, i => [wt[i][0], wt[i][2]], (m, j, i) => m.setMatrixAt(j, wtM(i)), true, 1000);
+  chunked(mergeGeometries([0, 1, 2, 3].map(k => new THREE.BoxGeometry(0.25, 3.2, 0.25).translate(Math.cos(k * PI / 2 + PI / 4) * 1.6, 1.6, Math.sin(k * PI / 2 + PI / 4) * 1.6))), new THREE.MeshLambertMaterial({ color: 0x2c2c2c }), wt.length, i => [wt[i][0], wt[i][2]], (m, j, i) => m.setMatrixAt(j, wtM(i)), false, 600);
   const sp = ROOF.spire, spireMat = new THREE.MeshStandardMaterial({ color: 0xb8bec4, metalness: 0.8, roughness: 0.3 }); ENV_MATS.push(spireMat);
   chunked(new THREE.CylinderGeometry(0.3, 1.1, 1, 8).translate(0, 0.5, 0), spireMat, sp.length, i => [sp[i][0], sp[i][1]], (m, j, i) => { const [x, z, h, sh] = sp[i]; m.setMatrixAt(j, m4.compose(p.set(x, h, z), q.identity(), s.set(1, sh, 1))); }, true);
   const heliTex = canvasTex(128, 128, g => {
@@ -1136,7 +1144,7 @@ function chunked(geo, mat, n, xz, fill, shadow = false) {
     g.fillStyle = '#f2f2ee'; g.fillRect(42, 36, 10, 56); g.fillRect(76, 36, 10, 56); g.fillRect(42, 59, 44, 10); });
   const hl = ROOF.heli;
   chunked(new THREE.CircleGeometry(1, 32).rotateX(-PI / 2), new THREE.MeshLambertMaterial({ map: heliTex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), hl.length, i => [hl[i][0], hl[i][2]],
-    (m, j, i) => { const [x, y, z, r] = hl[i]; m.setMatrixAt(j, m4.compose(p.set(x, y + 0.05, z), q.identity(), s.set(r, 1, r))); });
+    (m, j, i) => { const [x, y, z, r] = hl[i]; m.setMatrixAt(j, m4.compose(p.set(x, y + 0.05, z), q.identity(), s.set(r, 1, r))); }, false, 900);
   // red aviation lights on the tall towers (they blink together)
   const avG = new THREE.BufferGeometry(); avG.setAttribute('position', new THREE.Float32BufferAttribute(ROOF.av, 3));
   CL.avMat = new THREE.PointsMaterial({ color: hdr(0xff2a14, 3), size: 4, map: softDot, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -1232,7 +1240,7 @@ function applyCityLights(n) {
   CITY.night = n;
   for (const k of Object.keys(FSTYLE)) FMAT[k].emissiveIntensity = n * 1.25;
   CL.headMat.color.setHex(0x8a8a86).lerp(hdr(0xffe0b0, 4), n);
-  CL.glowMat.opacity = n * 0.75; for (const g of CL.glows) g.visible = n > 0.02;
+  CL.glowMat.opacity = n * 0.75; CL.glowOn = n > 0.02;
   CL.carLightMat.color.setScalar(0.3 + n * 0.9);
   TRAIN.winMat.color.setHex(0x1d2630).lerp(TRAIN.winNight, n);
 }
@@ -2736,6 +2744,8 @@ function takeHit(by, w) {
   if (WPN.prot > 0 || mode === 'menu' || mode === 'crash' || mode === 'countdown') return;
   const dmg = (w === 'msl' ? WCFG.mslDmg : WCFG.peaDmg) * (by < 0 ? WCFG.botDmg : 1) / Math.sqrt((P.stats || STAT1).tough);
   WPN.hp -= dmg; WPN.hurtT = 0; WPN.flash = Math.min(1, WPN.flash + (w === 'msl' ? 0.9 : 0.22));
+  const att = NET.remotes.get(by);
+  if (att) { const h = IND.hits.find(x => x.id === by); if (h) { h.t = 1.3; h.w = w; } else if (IND.hits.length < 6) IND.hits.push({ id: by, p: att.pos.clone(), t: 1.3, w }); }
   if (w === 'msl') { kick(0.8); boom(0.7); burst(P.pos, 60, 22, FIRE, 0.6, 1); } else { kick(0.1); sfxTone('triangle', 220, 110, 0.06, 0.07); }
   if (WPN.hp <= 0) {
     WPN.hp = 0; const r = NET.remotes.get(by);
@@ -2940,6 +2950,55 @@ function drawWeapons(dt) {
     TB.flr.classList.toggle('off', WPN.flareT > 0);
     const jl = mode === 'fly' ? 'ROLL' : 'JUMP'; if (TB.jump.textContent !== jl) TB.jump.textContent = jl;
     $('thint').textContent = GYRO.on && GYRO.live ? '' : 'drag here to steer';
+  }
+  drawIndicators(dt);
+}
+// ---- red arcs round the crosshair point at whoever just hit you; arrows on the screen edge point at rivals that are
+// off screen (bots orange, players cyan, a chili missile coming for you red), nearest 8 within 1.8 km, with distance
+const IND = { cv: $('ind'), g: $('ind').getContext('2d'), w: 0, h: 0, dpr: 1, dirty: false, hits: [] };
+const _iv = new V3();
+const camSpace = p => _iv.copy(p).applyMatrix4(camera.matrixWorldInverse);       // +x right, +y up, -z ahead
+// a camera-space direction as an on-screen angle (canvas: 0 = right, clockwise); dead astern reads as straight down
+const scrAng = v => (v.z > 0 && v.x * v.x + v.y * v.y < 0.02 * v.lengthSq()) ? Math.PI / 2 : Math.atan2(-v.y, v.x);
+function drawIndicators(dt) {
+  const { cv, g } = IND, W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio, 2);
+  if (IND.w !== W || IND.h !== H || IND.dpr !== dpr) { IND.w = W; IND.h = H; IND.dpr = dpr; cv.width = W * dpr; cv.height = H * dpr; IND.dirty = false; }
+  if (IND.dirty) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); IND.dirty = false; }
+  for (const h of IND.hits) h.t -= dt;
+  if (IND.hits.length && IND.hits[0].t <= 0) IND.hits = IND.hits.filter(h => h.t > 0);
+  if (mode === 'menu' || mode === 'crash' || PHOTO.on) return;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.19;
+  g.lineCap = 'round';
+  for (const h of IND.hits) {
+    const r = NET.remotes.get(h.id); if (r) h.p.copy(r.pos);
+    const a = scrAng(camSpace(h.p)), k = Math.min(1, h.t / 0.5);
+    g.strokeStyle = `rgba(255,48,28,${(0.9 * k).toFixed(2)})`; g.lineWidth = h.w === 'msl' ? 11 : 7;
+    g.beginPath(); g.arc(cx, cy, R, a - 0.34, a + 0.34); g.stroke(); IND.dirty = true;
+  }
+  const items = [], me = meId();
+  for (const r of NET.remotes.values()) {
+    if (!r.ready || r.dead || r.m === 'crash') continue;
+    const d2 = r.pos.distanceToSquared(P.pos); if (d2 < 1800 * 1800) items.push({ d2, p: r.pos, col: r.bot ? '#ffa040' : '#5fe6ff', lk: r.id === WPN.lock });
+  }
+  for (const m of WPN.missiles) if (m.to && m.to === me) items.push({ d2: 0, p: m.p, col: '#ff3a2a', msl: true });
+  if (!items.length) return;
+  items.sort((a, b) => a.d2 - b.d2);
+  const M = 30, blink = performance.now() % 300 < 160;
+  g.font = '600 11px system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,0.75)';
+  for (const it of items.slice(0, 8)) {
+    _proj.copy(it.p).project(camera);
+    if (_proj.z < 1 && Math.abs(_proj.x) < 0.96 && Math.abs(_proj.y) < 0.96) continue;          // on screen: its name tag does the job
+    const a = scrAng(camSpace(it.p)), dx = Math.cos(a), dy = Math.sin(a);
+    const t = Math.min((cx - M) / Math.max(1e-4, Math.abs(dx)), (cy - M) / Math.max(1e-4, Math.abs(dy)));
+    const x = cx + dx * t, y = cy + dy * t, sz = it.msl ? 14 : 10;
+    g.save(); g.translate(x, y); g.rotate(a); g.globalAlpha = it.msl ? (blink ? 1 : 0.45) : 0.92; g.fillStyle = it.col;
+    g.beginPath(); g.moveTo(sz, 0); g.lineTo(-sz * 0.7, sz * 0.75); g.lineTo(-sz * 0.3, 0); g.lineTo(-sz * 0.7, -sz * 0.75); g.closePath();
+    g.stroke(); g.fill();
+    if (it.lk) { g.strokeStyle = '#ffe04a'; g.lineWidth = 2; g.stroke(); g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = 3; }
+    g.restore();
+    if (!it.msl) { const tx = x - dx * 24, ty = y - dy * 20 + 4, lbl = Math.round(Math.sqrt(it.d2)) + 'm'; g.strokeText(lbl, tx, ty); g.fillStyle = '#fff'; g.fillText(lbl, tx, ty); }
+    IND.dirty = true;
   }
 }
 const TB = {}; for (const b of document.querySelectorAll('#tbtns button')) TB[b.dataset.k] = b;
@@ -4036,7 +4095,7 @@ const PEOPLE = (() => {
   const N = 420, lam = c => new THREE.MeshLambertMaterial({ color: c });
   const torso = mergeGeometries([new THREE.BoxGeometry(0.42, 0.6, 0.24).translate(0, 1.16, 0),
     new THREE.BoxGeometry(0.1, 0.56, 0.12).translate(-0.27, 1.12, 0), new THREE.BoxGeometry(0.1, 0.56, 0.12).translate(0.27, 1.12, 0)]);
-  const head = new THREE.SphereGeometry(0.13, 8, 6).translate(0, 1.61, 0);
+  const head = new THREE.SphereGeometry(0.13, 7, 4).translate(0, 1.61, 0);
   const leg = new THREE.BoxGeometry(0.15, 0.84, 0.17).translate(0, -0.42, 0);
   const mk = (g, shadow) => { const m = new THREE.InstancedMesh(g, lam(0xffffff), N); m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = true; scene.add(m); return m; };
   const P_ = { N, R: 230, list: [], torso: mk(torso, true), head: mk(head, false), legL: mk(leg, true), legR: mk(leg, false), started: false };
@@ -4757,7 +4816,7 @@ function frame(now) {
     r.tag.position.copy(r.pos).y += 1.6;
     if (r.m === 'slide' && Math.random() < dt * 20) dustBurst(r.pos, 1, 10);
   }
-  updateCamera(dt);
+  updateCamera(dt); cullDetail(camera.position);
   updateStreaks(); updateDust(dt); updateWaves(dt);
   sun.position.copy(renderPos).addScaledVector(SUN_DIR, 500); sun.target.position.copy(renderPos);
   const shR = clamp(80 + renderPos.y * 0.5, 80, 220), sc = sun.shadow.camera;
@@ -4765,6 +4824,13 @@ function frame(now) {
   updateHUD(dt);
   _t0 = performance.now(); funFrame(paused ? 0 : dt * timeScale, now); profEMA('fun', performance.now() - _t0);
   _t0 = performance.now(); composer.render(); profEMA('render', performance.now() - _t0);
+}
+// switch far chunks of small city detail off (see chunked); a few hundred distance checks, well under 0.05 ms
+function cullDetail(cp) {
+  for (const d of CL.detail) {
+    const lim = d.far + d.r;
+    d.m.visible = (!d.m.userData.night || CL.glowOn) && cp.distanceToSquared(d.c) < lim * lim;
+  }
 }
 function frameLoop(now) { frame(now); requestAnimationFrame(frameLoop); }
 addEventListener('resize', onResize);

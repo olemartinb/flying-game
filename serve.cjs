@@ -87,6 +87,25 @@ function broadcast(obj, except) {
 }
 const info = c => ({ id: c.id, name: c.name, color: c.color, best: c.best, char: c.char });
 const cleanChar = x => String(x || 'carrot').replace(/[^a-z]/g, '').slice(0, 16) || 'carrot';
+const vec3 = a => Array.isArray(a) && a.length === 3 ? a.map(x => Math.round((+x || 0) * 100) / 100) : [0, 0, 0];
+
+// top-speed board: best km/h per name, top 10, kept in .leaderboard.json next to this file
+const LB_FILE = path.join(__dirname, '.leaderboard.json');
+let board = []; try { board = JSON.parse(fs.readFileSync(LB_FILE, 'utf8')); } catch {}
+function submitSpeed(c, v, ch) {
+  v = Math.round(+v); if (!(v > 0 && v < 3000)) return;
+  const key = c.name.toLowerCase(), cur = board.find(e => e.name.toLowerCase() === key);
+  if (cur && cur.v >= v) return;
+  if (cur) Object.assign(cur, { v, char: ch, at: Date.now() }); else board.push({ name: c.name, v, char: ch, at: Date.now() });
+  board.sort((a, b) => b.v - a.v); board = board.slice(0, 10);
+  fs.writeFile(LB_FILE, JSON.stringify(board), () => {});
+  broadcast({ t: 'lb', top: board });
+}
+// hits are decided by the shooter's screen; cap how many one client can claim (~14/s)
+function allowHit(c) {
+  const now = Date.now(); c.tok = Math.min(20, (c.tok ?? 20) + (now - (c.tokT || now)) * 0.014); c.tokT = now;
+  if (c.tok < 1) return false; c.tok -= 1; return true;
+}
 
 // ---------------- game protocol ----------------
 function onMessage(c, text) {
@@ -95,7 +114,7 @@ function onMessage(c, text) {
     c.name = String(m.name || 'Carrot').replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 16) || 'Carrot';
     c.char = cleanChar(m.char);
     clients.set(c.id, c);
-    send(c, { t: 'welcome', id: c.id, color: c.color, urls: lanUrls(), players: [...clients.values()].filter(o => o !== c && o.name).map(info) });
+    send(c, { t: 'welcome', id: c.id, color: c.color, urls: lanUrls(), players: [...clients.values()].filter(o => o !== c && o.name).map(info), lb: board });
     broadcast({ t: 'join', ...info(c) }, c);
     console.log(`+ ${c.name} joined (${clients.size} online)`);
   } else if (!c.name) {
@@ -110,6 +129,17 @@ function onMessage(c, text) {
   } else if (m.t === 'race') {
     broadcast({ t: 'race', by: c.name });               // everyone, including sender, starts the countdown
     console.log(`> race started by ${c.name}`);
+  } else if (m.t === 'hit') {                           // shooter says they hit someone -> that player
+    const to = clients.get(+m.to);
+    if (to && to !== c && to.name && allowHit(c)) send(to, { t: 'hit', by: c.id, w: m.w === 'msl' ? 'msl' : 'pea' });
+  } else if (m.t === 'down') {                          // victim says they were shot down -> everyone
+    broadcast({ t: 'kill', by: +m.by || 0, id: c.id });
+  } else if (m.t === 'msl') {                           // a chili missile launch -> everyone else draws it
+    broadcast({ t: 'msl', id: c.id, mid: +m.mid || 0, to: +m.to || 0, p: vec3(m.p), v: vec3(m.v) }, c);
+  } else if (m.t === 'flr') {
+    broadcast({ t: 'flr', id: c.id }, c);
+  } else if (m.t === 'spd') {
+    submitSpeed(c, m.v, cleanChar(m.char));
   }
 }
 function drop(c) {

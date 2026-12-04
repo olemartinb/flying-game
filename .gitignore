@@ -6,3 +6,4 @@ dist/
 .claude/
 *.log
 .cloudflare/
+.leaderboard.json

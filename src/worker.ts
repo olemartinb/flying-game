@@ -25,8 +25,45 @@ const MAX_MSG = 64 * 1024;
 const cleanName = (x: unknown) => String(x || "Carrot").replace(/[^\p{L}\p{N} _-]/gu, "").slice(0, 16) || "Carrot";
 const cleanChar = (x: unknown) => String(x || "carrot").replace(/[^a-z]/g, "").slice(0, 16) || "carrot";
 const info = (c: Player) => ({ id: c.id, name: c.name, color: c.color, best: c.best, char: c.char });
+const vec3 = (a: unknown) => Array.isArray(a) && a.length === 3 ? a.map((x) => Math.round((+x || 0) * 100) / 100) : [0, 0, 0];
+
+// one row of the all-time top-speed board (best km/h per name, top 10, kept in Durable Object storage)
+interface Speed { name: string; v: number; char: string; at: number }
 
 export class Relay extends DurableObject<Env> {
+  private lb: Speed[] | null = null;
+  private tokens = new Map<number, { tok: number; t: number }>();
+
+  private async board(): Promise<Speed[]> {
+    if (!this.lb) this.lb = (await this.ctx.storage.get<Speed[]>("lb")) ?? [];
+    return this.lb;
+  }
+
+  private async submitSpeed(c: Player, raw: unknown, ch: string) {
+    const v = Math.round(+(raw as number));
+    if (!(v > 0 && v < 3000) || !c.name) return;
+    const b = await this.board(), key = c.name.toLowerCase(), cur = b.find((e) => e.name.toLowerCase() === key);
+    if (cur && cur.v >= v) return;
+    if (cur) Object.assign(cur, { v, char: ch, at: Date.now() });
+    else b.push({ name: c.name, v, char: ch, at: Date.now() });
+    b.sort((x, y) => y.v - x.v);
+    this.lb = b.slice(0, 10);
+    await this.ctx.storage.put("lb", this.lb);
+    this.broadcast({ t: "lb", top: this.lb });
+  }
+
+  // hits are decided by the shooter's screen; cap how many one client can claim (~14/s)
+  private allowHit(id: number): boolean {
+    const now = Date.now(), b = this.tokens.get(id) ?? { tok: 20, t: now };
+    b.tok = Math.min(20, b.tok + (now - b.t) * 0.014); b.t = now; this.tokens.set(id, b);
+    if (b.tok < 1) return false;
+    b.tok -= 1; return true;
+  }
+
+  private socketOf(id: number): WebSocket | null {
+    for (const ws of this.ctx.getWebSockets()) { const p = this.player(ws); if (p?.id === id && p.name && !p.gone) return ws; }
+    return null;
+  }
   private player(ws: WebSocket): Player | null {
     return (ws.deserializeAttachment() as Player | null) ?? null;
   }
@@ -76,7 +113,7 @@ export class Relay extends DurableObject<Env> {
       c.name = cleanName(m.name);
       c.char = cleanChar(m.char);
       ws.serializeAttachment(c);
-      ws.send(JSON.stringify({ t: "welcome", id: c.id, color: c.color, urls: [], players: this.players(ws).map(info) }));
+      ws.send(JSON.stringify({ t: "welcome", id: c.id, color: c.color, urls: [], players: this.players(ws).map(info), lb: await this.board() }));
       this.broadcast({ t: "join", ...info(c) }, ws);
     } else if (!c.name) {
       return;
@@ -95,6 +132,19 @@ export class Relay extends DurableObject<Env> {
       this.broadcast({ t: "char", id: c.id, char: c.char }, ws);
     } else if (m.t === "race") {
       this.broadcast({ t: "race", by: c.name });     // everyone, including the sender, starts the countdown
+    } else if (m.t === "hit") {                     // shooter says they hit someone -> that player only
+      const to = this.socketOf(+m.to);
+      if (to && to !== ws && this.allowHit(c.id)) {
+        try { to.send(JSON.stringify({ t: "hit", by: c.id, w: m.w === "msl" ? "msl" : "pea" })); } catch { /* closing */ }
+      }
+    } else if (m.t === "down") {                    // victim says they were shot down -> everyone
+      this.broadcast({ t: "kill", by: +m.by || 0, id: c.id });
+    } else if (m.t === "msl") {                     // a chili missile launch -> everyone else draws it
+      this.broadcast({ t: "msl", id: c.id, mid: +m.mid || 0, to: +m.to || 0, p: vec3(m.p), v: vec3(m.v) }, ws);
+    } else if (m.t === "flr") {
+      this.broadcast({ t: "flr", id: c.id }, ws);
+    } else if (m.t === "spd") {
+      await this.submitSpeed(c, m.v, cleanChar(m.char));
     }
   }
 

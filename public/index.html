@@ -44,6 +44,18 @@
   #sumcard { position: fixed; left: 50%; top: 36%; transform: translate(-50%, -10px); opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none; z-index: 32;
          background: rgba(10,18,28,.94); border: 2px solid #5fe6ff; border-radius: 12px; padding: 12px 20px 10px; color: #e8f6ff; font: 14px system-ui, sans-serif; min-width: 260px; }
   #sumcard.on { opacity: 1; transform: translate(-50%, 0); }
+  #perks { position: fixed; left: 50%; top: 56%; transform: translate(-50%, 10px); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; z-index: 33;
+           text-align: center; font: 14px system-ui, sans-serif; color: #e8f6ff; }
+  #perks.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #perks h3 { margin: 0 0 6px; font-size: 15px; letter-spacing: 2px; color: #8dff3a; text-shadow: 0 0 6px #000; }
+  #perks .row { display: flex; gap: 10px; justify-content: center; }
+  #perks button { position: relative; width: 136px; padding: 10px 8px 8px; background: rgba(10,18,28,.92); border: 2px solid #8dff3a; border-radius: 12px; color: #e8f6ff;
+                  font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; touch-action: manipulation; }
+  #perks button:hover { background: rgba(28,56,28,.95); }
+  #perks .pi { font-size: 26px; line-height: 1.1; } #perks b { font-size: 13px; } #perks small { font-size: 11px; opacity: .85; line-height: 1.25; }
+  #perks kbd { position: absolute; top: 4px; left: 7px; font: 10px system-ui, sans-serif; opacity: .6; }
+  #perks p { margin: 6px 0 0; font-size: 11px; opacity: .85; text-shadow: 0 0 4px #000; }
+  body.touch #perks { top: calc(max(8px, env(safe-area-inset-top)) + 36px); } body.touch #perks button { width: 26vw; max-width: 136px; } body.touch #perks kbd { display: none; }
   #sumcard h3 { margin: 0 0 8px; font-size: 16px; color: #5fe6ff; text-align: center; letter-spacing: 1px; }
   #sumcard div { display: flex; justify-content: space-between; gap: 18px; line-height: 1.7; } #sumcard b { color: #fff; }
   #sumcard .best { color: #ffd24a; justify-content: center; font-weight: bold; }
@@ -196,6 +208,7 @@
 </div>
 <div id="tune"></div>
 <div id="sumcard"></div>
+<div id="perks"></div>
 <div id="touch">
   <div id="tzone"></div><div id="tknob"><i></i></div>
   <div id="thint"></div><div id="rot">↻ Turn your phone sideways for a wider view</div>
@@ -2189,6 +2202,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyN' && !e.repeat) copyLink();
   if (e.code === 'KeyL' && !e.repeat) showBoard();
   if (e.code === 'KeyB' && !e.repeat && mode !== 'menu') setBots(!BOTS.on);
+  if (PERK.open && !e.repeat && /^Digit[123]$/.test(e.code)) takePerk(+e.code[5] - 1);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', e => keys[e.code] = false);
@@ -2651,7 +2665,7 @@ const ACH = [
   ['photo', '📷', 'Paparazzi', 'Snap a photo in photo mode (P)'],
   ['train', '🚝', 'Train Surfer', 'Land on the roof of the sky train'], ['commuter', '🎫', 'Commuter', 'Ride the sky train for a whole minute'],
   ['mindgap', '🚧', 'Mind the Gap', 'Get hit by the sky train'], ['balloon', '🎈', 'Balloon Hopper', 'Bounce across 3 hot-air balloons in a row'],
-  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['daily', '📅', 'Daily Grind', 'Finish all three daily challenges in one day'], ['wave10', '🛸', 'Bot Slayer', 'Clear wave 10 of the sparring bots'], ['rolldodge', '🌀', 'Rolled With It', 'Barrel-roll out of a chili missile'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['goldrush', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
+  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['daily', '📅', 'Daily Grind', 'Finish all three daily challenges in one day'], ['wave10', '🛸', 'Bot Slayer', 'Clear wave 10 of the sparring bots'], ['rolldodge', '🌀', 'Rolled With It', 'Barrel-roll out of a chili missile'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['perks', '🧬', 'Fully Loaded', 'Max out every perk in one bot session'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['goldrush', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
 ];
 const ACH_GOT = new Set((() => { try { return JSON.parse(LS.getItem('carrotAch') || '[]'); } catch { return []; } })());
 let achT = 0;
@@ -2879,6 +2893,49 @@ const WCFG = { peaSpeed: 340, peaRate: 11, peaHeat: 0.06, peaCool: 0.36, peaLife
   mslDmg: 55, mslSpeed: 230, mslTurn: 2.4, mslLife: 6, mslReload: 5, lockCone: 0.975, lockRange: 650, lockTime: 0.9,
   flareCd: 9, flareSafe: 20, hpRegen: 7, regenDelay: 3.5, prot: 3, botDmg: 0.6 };
 const KS = { t: 0, n: 0, streak: 0 };      // multi-kill window and kills since you last went down
+// perks: clear a bot wave and pick one of three upgrades (1/2/3, or tap a card). Each stacks to III and lasts until
+// the bots go home; the next wave waits while you choose, and after 9 s the first card is taken for you.
+const PERKS = {
+  rapid: { i: '⚡', n: 'PEA HOSE', d: '+15% fire rate' },
+  cool:  { i: '🧊', n: 'ICE BOX', d: 'guns heat 20% slower' },
+  hot:   { i: '🔥', n: 'HOT PEAS', d: '+20% pea damage on bots' },
+  rack:  { i: '🌶', n: 'SPICE RACK', d: 'carry one more chili' },
+  lock:  { i: '🎯', n: 'QUICK LOCK', d: 'chilis lock 20% faster' },
+  hull:  { i: '🛡', n: 'THICK SKIN', d: 'bots hurt 15% less' },
+  mend:  { i: '🌱', n: 'COMPOST', d: 'heal a second sooner, half again faster' },
+};
+const PERK = { lv: {}, open: false, t: 0, pick: [], shown: -1 };
+const perk = k => PERK.lv[k] || 0;
+const mslMax = () => 2 + perk('rack');
+const myLockTime = () => WCFG.lockTime * (1 - 0.2 * perk('lock'));
+const roman = n => ['', 'I', 'II', 'III'][n] || '';
+function offerPerks() {
+  const pool = Object.keys(PERKS).filter(k => perk(k) < 3);
+  if (!pool.length) return;
+  for (let i = pool.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  PERK.pick = pool.slice(0, 3); PERK.open = true; PERK.t = 9; PERK.shown = -1;
+  $('perks').innerHTML = '<h3>PICK A PERK</h3><div class="row">' + PERK.pick.map((k, i) => {
+    const p = PERKS[k], l = perk(k);
+    return `<button data-p="${i}"><kbd>${i + 1}</kbd><span class="pi">${p.i}</span><b>${p.n}${l ? ' ' + roman(l + 1) : ''}</b><small>${p.d}</small></button>`;
+  }).join('') + '</div><p id="ptime"></p>';
+  $('perks').classList.add('on');
+}
+function takePerk(i) {
+  if (!PERK.open || !PERK.pick[i]) return;
+  const k = PERK.pick[i], p = PERKS[k]; PERK.lv[k] = perk(k) + 1; PERK.open = false;
+  $('perks').classList.remove('on');
+  if (k === 'rack') WPN.msl = mslMax();
+  popup(`${p.i} ${p.n} ${roman(PERK.lv[k])}`, '#8dff3a'); sfx.pickup();
+  if (Object.keys(PERKS).every(q => perk(q) >= 3)) unlock('perks');
+}
+function stepPerks(dt) {
+  if (!PERK.open) return;
+  PERK.t -= dt; const sec = Math.max(0, Math.ceil(PERK.t));
+  if (sec !== PERK.shown) { PERK.shown = sec; $('ptime').textContent = `${TOUCH.on ? 'tap a card' : 'press 1, 2 or 3'} · the next wave waits · auto-pick in ${sec} s`; }
+  if (PERK.t <= 0 || mode === 'menu') takePerk(0);
+}
+function clearPerks() { PERK.lv = {}; PERK.open = false; $('perks').classList.remove('on'); }
+$('perks').addEventListener('pointerdown', e => { const b = e.target.closest('[data-p]'); if (b) { e.preventDefault(); e.stopPropagation(); takePerk(+b.dataset.p); } });
 // whoever last shot you down is your nemesis: marked with a skull, and shooting them down pays a REVENGE bonus
 const NEM = { id: 0 };
 // slipstream timer for the HUD label and the Drafter achievement (5 s); the tow itself is the draft in funFly
@@ -2964,7 +3021,7 @@ function takeHit(by, w) {
     if (w === 'msl') { PWR.shield = Math.max(0.01, PWR.shield - 4); kick(0.3); boom(0.3); burst(P.pos, 40, 16, [0x5fe6ff, 0xffffff], 0.5, 0.7); }
     return;
   }
-  const dmg = (w === 'msl' ? WCFG.mslDmg : WCFG.peaDmg) * (by < 0 ? WCFG.botDmg : 1) / Math.sqrt((P.stats || STAT1).tough);
+  const dmg = (w === 'msl' ? WCFG.mslDmg : WCFG.peaDmg) * (by < 0 ? WCFG.botDmg * (1 - 0.15 * perk('hull')) : 1) / Math.sqrt((P.stats || STAT1).tough);
   WPN.hp -= dmg; WPN.hurtT = 0; WPN.flash = Math.min(1, WPN.flash + (w === 'msl' ? 0.9 : 0.22)); BOTS.hurt = true;
   if (w === 'msl') { kick(0.8); boom(0.7); burst(P.pos, 60, 22, FIRE, 0.6, 1); } else { kick(0.1); sfxTone('triangle', 220, 110, 0.06, 0.07); }
   if (WPN.hp <= 0) {
@@ -3005,7 +3062,7 @@ function fireMissile() {
   _wf.set(0, 0, -1).applyQuaternion(P.q);
   const p = P.pos.clone().addScaledVector(_wf, 2).add(_wr.set(0, -0.9, 0).applyQuaternion(P.q));
   const v = P.vel.clone().addScaledVector(_wf, 25);
-  const to = WPN.lock && WPN.lockT >= WCFG.lockTime ? WPN.lock : 0, mid = WPN.seq++;
+  const to = WPN.lock && WPN.lockT >= myLockTime() ? WPN.lock : 0, mid = WPN.seq++;
   launchMissile({ mid, owner: meId(), p, v, to, mine: true });
   netSend({ t: 'msl', mid, to: to > 0 ? to : 0, p: p.toArray().map(rnd2), v: v.toArray().map(rnd2) });
   sfxNoise(0.7, 0.4, 'lowpass', 1800, 300); sfxTone('sawtooth', 180, 900, 0.35, 0.05);
@@ -3113,7 +3170,7 @@ function updateLock(dt, armed) {
   if (best && best === WPN.lock) WPN.lockT += dt;
   else if (best) { WPN.lock = best; WPN.lockT = 0; }
   else { WPN.lockT = Math.max(0, WPN.lockT - dt * 3); if (WPN.lockT === 0) WPN.lock = 0; }
-  const locked = !!WPN.lock && WPN.lockT >= WCFG.lockTime;
+  const locked = !!WPN.lock && WPN.lockT >= myLockTime();
   if (WPN.lock && best && (WPN.beepT -= dt) <= 0) { WPN.beepT = locked ? 0.1 : 0.24; sfxTone('square', locked ? 1320 : 880, locked ? 1320 : 880, locked ? 0.09 : 0.05, 0.028); }
   if (locked && !WPN.wasLocked) showMsg('LOCKED: fire the chili!', 0.6);
   WPN.wasLocked = locked;
@@ -3123,7 +3180,7 @@ function stepWeapons(dt, inp) {
   if (mode === 'crash' && WPN.lastMode !== 'crash') onMyDown();
   WPN.lastMode = mode; KS.t = Math.max(0, KS.t - dt);
   WPN.prot = Math.max(0, WPN.prot - dt); WPN.hurtT += dt; WPN.flareT = Math.max(0, WPN.flareT - dt); WPN.warn = Math.max(0, WPN.warn - dt);
-  if (WPN.hurtT > WCFG.regenDelay && WPN.hp < 100 && mode !== 'crash') WPN.hp = Math.min(100, WPN.hp + WCFG.hpRegen * dt);
+  if (WPN.hurtT > WCFG.regenDelay - perk('mend') && WPN.hp < 100 && mode !== 'crash') WPN.hp = Math.min(100, WPN.hp + WCFG.hpRegen * (1 + 0.5 * perk('mend')) * dt);
   WPN.heat = Math.max(0, WPN.heat - WCFG.peaCool * dt);
   if (WPN.over && WPN.heat < 0.35) WPN.over = false;
   if (PWR.storm > 0 && (PWR.storm -= dt) <= 0) { PWR.storm = 0; showMsg('Pea storm over', 0.9); sfxTone('sawtooth', 700, 180, 0.3, 0.04); }
@@ -3131,13 +3188,13 @@ function stepWeapons(dt, inp) {
   const armed = mode === 'fly' && launchT <= 0;
   WPN.firing = armed && inp.fire && !WPN.over;
   if (WPN.firing) {
-    WPN.acc += dt * WCFG.peaRate * (PWR.storm > 0 ? 1.8 : 1);
+    WPN.acc += dt * WCFG.peaRate * (PWR.storm > 0 ? 1.8 : 1) * (1 + 0.15 * perk('rapid'));
     while (WPN.acc >= 1) {
-      WPN.acc -= 1; firePea(P.pos, P.q, P.vel, true, NET.id || 0); WPN.heat += PWR.storm > 0 ? 0 : WCFG.peaHeat; WPN.nShot = (WPN.nShot || 0) + 1;
+      WPN.acc -= 1; firePea(P.pos, P.q, P.vel, true, NET.id || 0); WPN.heat += PWR.storm > 0 ? 0 : WCFG.peaHeat * (1 - 0.2 * perk('cool')); WPN.nShot = (WPN.nShot || 0) + 1;
       if (WPN.heat >= 1) { WPN.over = true; WPN.firing = false; sfxNoise(0.4, 0.2, 'highpass', 5000, 1500); showMsg('OVERHEATED', 0.7); break; }
     }
   } else WPN.acc = 1;                                   // the first pea leaves the moment you press
-  if (WPN.msl < 2 && (WPN.mslT += dt) >= WCFG.mslReload) { WPN.mslT = 0; WPN.msl++; }
+  if (WPN.msl < mslMax() && (WPN.mslT += dt) >= WCFG.mslReload) { WPN.mslT = 0; WPN.msl++; }
   updateLock(dt, armed && WPN.msl > 0);
   if (inp.msl && !WPN.held.msl && armed && WPN.msl > 0) fireMissile();
   WPN.held.msl = inp.msl;
@@ -3183,10 +3240,10 @@ function drawWeapons(dt) {
   if (r && r.ready && mode === 'fly') {
     _proj.copy(r.pos).project(camera);
     if (_proj.z < 1) {
-      const locked = WPN.lockT >= WCFG.lockTime;
+      const locked = WPN.lockT >= myLockTime();
       lk.style.display = 'block'; lk.style.left = ((_proj.x + 1) / 2 * innerWidth) + 'px'; lk.style.top = ((1 - _proj.y) / 2 * innerHeight) + 'px';
       lk.classList.toggle('locked', locked);
-      const k = Math.min(1, WPN.lockT / WCFG.lockTime); lk.style.transform = `scale(${(1.6 - 0.6 * k).toFixed(2)}) rotate(${locked ? 45 : 0}deg)`;
+      const k = Math.min(1, WPN.lockT / myLockTime()); lk.style.transform = `scale(${(1.6 - 0.6 * k).toFixed(2)}) rotate(${locked ? 45 : 0}deg)`;
       lk.firstChild.textContent = `${locked ? 'LOCKED' : 'LOCKING'} ${r.name} · ${Math.round(r.hp ?? 100)}%`;
     } else lk.style.display = 'none';
   } else lk.style.display = 'none';
@@ -3411,7 +3468,7 @@ function removeBot(b) {
 }
 function setBots(on) {
   const carded = !on && BOTS.on && sessionCard();
-  BOTS.on = on; BOTS.wave = 1; BOTS.breakT = 0; BOTS.mod = '';
+  BOTS.on = on; BOTS.wave = 1; BOTS.breakT = 0; BOTS.mod = ''; clearPerks();
   BOTS.ses = on ? { t: performance.now(), k: 0, ace: 0, boss: 0, gold: 0, w: 0, s0: WPN.nShot || 0, h0: WPN.nHit || 0, st: 0 } : null;
   BOTS.form = null;
   if (!on) { while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]); clearLoot(); dropRunner(); } else { assignAces(); waveStats(); popup(formUp(waveSize()), '#ff9a5a'); }
@@ -3549,7 +3606,7 @@ function botMissile(b) {
 }
 function botHit(b, kind) {                                  // kind: 'pea' | 'msl'
   if (b.m !== 'fly') return;
-  b.hp -= (kind === 'msl' ? WCFG.mslDmg : WCFG.peaDmg) * armorOf(b); b.ai.hurt = 0;
+  b.hp -= (kind === 'msl' ? WCFG.mslDmg : WCFG.peaDmg * (1 + 0.2 * perk('hot'))) * armorOf(b); b.ai.hurt = 0;
   if (b.hp <= 0) { b.hp = 0; botDown(b, true, kind); return; }
   if (b.boss && !b.rage && b.hp < 40) { enrage(b); return; }
   if (b.hp < 30 && !b.boss && !b.runner && !b.ai.fled && Math.random() < 0.45 + 0.4 * skillOf(b)) {
@@ -3690,7 +3747,8 @@ function waveCleared() {
   BOTS.vrT = 3.5;
   if (+(LS.getItem('carrotVR') || 0) < 3) { LS.setItem('carrotVR', String(+(LS.getItem('carrotVR') || 0) + 1)); popup(TOUCH.on ? 'TAP JUMP FOR A VICTORY ROLL' : 'SPACE FOR A VICTORY ROLL', '#ffd24a'); }
   BOTS.wave++; BOTS.breakT = 4;
-  WPN.hp = 100; WPN.msl = 2;           // patched up and rearmed for the next one
+  WPN.hp = 100; WPN.msl = mslMax();    // patched up and rearmed for the next one
+  offerPerks();
 }
 // you went down (shot or splat): your kill streak ends, and the bot wave starts over
 function onMyDown() {
@@ -3756,7 +3814,8 @@ function stepLoot(dt) {
   }
 }
 function stepBots(dt) {
-  stepLoot(dt); if (BOTS.vrT > 0) BOTS.vrT -= dt;
+  stepLoot(dt); stepPerks(dt); if (BOTS.vrT > 0) BOTS.vrT -= dt;
+  if (PERK.open && BOTS.breakT > 0) BOTS.breakT = Math.max(BOTS.breakT, 0.8);      // the next wave waits for your pick
   if (!BOTS.on) {                   // alone in the sky for a while: suggest them, once
     if (!BOTS.hinted && mode === 'fly' && !humans() && (BOTS.hintT += dt) > 25) { BOTS.hinted = true; popup(TOUCH.on ? 'ALONE? TAP 🤖 FOR SPARRING BOTS' : 'ALONE? PRESS B FOR SPARRING BOTS', '#ff9a5a'); }
     return;
@@ -5302,7 +5361,7 @@ function updatePlayerList() {
     ...[...NET.remotes.values()].map(r => ({ name: r.name, ring: r.bot ? -1 : r.ring || 0, best: r.best, color: r.color, ch: r.char, sc: r.sc, k: r.k, bot: r.bot, hp: r.hp }))];
   rows.sort((a, b) => b.ring - a.ring);
   const up = BOTS.list.filter(b => !b.dead).length;
-  $('players').innerHTML = (BOTS.on ? `<div>🤖 Wave ${BOTS.wave} · ${up}/${BOTS.list.length} up${BOTS.mod ? ' · ' + MODS[BOTS.mod].i + ' ' + MODS[BOTS.mod].n : ''}${BOTS.best ? ' · best ' + BOTS.best : ''}</div>` : '') + rows.map(r => `<div class="${r.me ? 'me' : ''}">${dot(r.color)} ${(CHARS[r.ch] || CHARS.carrot).emoji} ${esc(r.name)}${r.bot ? ` · ${Math.round(r.hp)}%` : ` · ring ${Math.min(r.ring, rings.length)}/${rings.length}`}${r.best ? ' · best ' + fmt(r.best) : ''}${r.sc ? ' · ★' + r.sc : ''}${r.k ? ' · ✈' + r.k : ''}</div>`).join('');
+  $('players').innerHTML = (BOTS.on ? `<div>🤖 Wave ${BOTS.wave} · ${up}/${BOTS.list.length} up${BOTS.mod ? ' · ' + MODS[BOTS.mod].i + ' ' + MODS[BOTS.mod].n : ''}${BOTS.best ? ' · best ' + BOTS.best : ''}${Object.keys(PERK.lv).length ? '<br>' + Object.keys(PERK.lv).map(k => PERKS[k].i + roman(PERK.lv[k])).join(' ') : ''}</div>` : '') + rows.map(r => `<div class="${r.me ? 'me' : ''}">${dot(r.color)} ${(CHARS[r.ch] || CHARS.carrot).emoji} ${esc(r.name)}${r.bot ? ` · ${Math.round(r.hp)}%` : ` · ring ${Math.min(r.ring, rings.length)}/${rings.length}`}${r.best ? ' · best ' + fmt(r.best) : ''}${r.sc ? ' · ★' + r.sc : ''}${r.k ? ' · ✈' + r.k : ''}</div>`).join('');
   $('net').textContent = NET.id ? `${humans() + 1} online · G = race everyone` : (active ? NET.status : '');
 }
 // HUD writes go through a cache, so the DOM (and the style recalc behind it) is touched only when a value really
@@ -5437,7 +5496,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, chat, CHAT, FEED, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, chat, CHAT, FEED, PERK, PERKS, offerPerks, takePerk, perk, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

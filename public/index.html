@@ -3213,6 +3213,7 @@ const WICON = w => (w === 'msl' ? ' 🌶 ' : w === 'pea' ? ' 🟢 ' : ' ✈ ');
 function feed(html) { FEED.list.push({ html, t: 6 }); if (FEED.list.length > 5) FEED.list.shift(); drawFeed(); }
 function drawFeed() { FEED.el.innerHTML = FEED.list.map(e => `<div style="opacity:${Math.min(1, e.t).toFixed(2)}">${e.html}</div>`).join(''); }
 function stepFeed(dt) {
+  CHAT.t = Math.max(0, CHAT.t - dt);
   if (!FEED.list.length) return;
   let fade = false; for (const e of FEED.list) { e.t -= dt; if (e.t < 1) fade = true; }
   if (fade) { FEED.list = FEED.list.filter(e => e.t > 0); drawFeed(); }
@@ -3220,6 +3221,20 @@ function stepFeed(dt) {
 // what a bot says after it gets you
 const QUIPS = ['Lettuce pray for you.', 'Turnip for what!', 'You got peeled!', 'Beet you to it!', 'Kale-d it!', 'Peas out!',
   'Romaine calm, it is only a game.', 'That was a-maize-ing.', 'Squash-ed!', 'Orange you glad that is over?', 'Radish-ically outflown!', 'Better luck next thyme.'];
+// ---- bot radio: a line in the kill feed when a wingmate goes down, a bot runs, a boss loses it, or a wave rolls in.
+// One line every 5 s at most, so a busy fight doesn't bury the kills; a boss losing it always gets through.
+const CHATTER = {
+  loss: ['Man down! Get that carrot!', 'They got one! Tighten up!', 'Avenge the salad!', 'Okay, now I\u2019m steamed.', 'That one had a family. Of croutons.', 'Somebody get on its tail!'],
+  flee: ['I\u2019m wilting! Breaking off!', 'Nope. Nope. Nope.', 'Heading to the compost heap for repairs!', 'Mayday! Mayday! Mayo!', 'Too hot! Too hot!'],
+  rage: ['NOW I\u2019M STEAMED!', 'You\u2019ve bruised my produce!', 'No more Mr. Nice Veg!', 'Prepare to be pickled!'],
+  wave: ['Fresh batch coming in hot!', 'Organic and dangerous!', 'Stay frosty, greens.', 'We\u2019re on a roll. A spring roll.', 'Target the orange one!'],
+};
+const CHAT = { t: 0 };
+function chat(b, kind, force) {
+  if (!b || (!force && CHAT.t > 0)) return;
+  const L = CHATTER[kind]; CHAT.t = 5;
+  feed(who(b.name, b.boss ? '#ff5a3a' : '#ffa040') + ` <i style="color:#e8e8e8">“${esc(L[(Math.random() * L.length) | 0])}”</i>`);
+}
 // ---- red arcs round the crosshair point at whoever just hit you; arrows on the screen edge point at rivals that are
 // off screen (bots orange, players cyan, a chili missile coming for you red), nearest 8 within 1.8 km, with distance
 const IND = { cv: $('ind'), g: $('ind').getContext('2d'), w: 0, h: 0, dpr: 1, dirty: false, hits: [] };
@@ -3521,7 +3536,7 @@ function botSense(b) {
 function enrage(b) {
   b.rage = true; b.ai.salvo = 3; b.ai.salvoT = 0.6;
   popup('👑 ' + b.base.toUpperCase() + ' IS ENRAGED', '#ff3a3a'); showMsg(`THE BOSS IS ENRAGED!\nChili salvo incoming: ${TOUCH.on ? '🍿' : 'X'} for flares`, 2.4);
-  sfxTone('sawtooth', 110, 55, 0.9, 0.12); sfxTone('square', 220, 70, 0.7, 0.05, 0.05); kick(0.3);
+  sfxTone('sawtooth', 110, 55, 0.9, 0.12); sfxTone('square', 220, 70, 0.7, 0.05, 0.05); kick(0.3); chat(b, 'rage', true);
   burst(b.pos, 60, 22, FIRE, 0.6, 1.0);
 }
 function botMissile(b) {
@@ -3540,7 +3555,7 @@ function botHit(b, kind) {                                  // kind: 'pea' | 'ms
   if (b.hp < 30 && !b.boss && !b.runner && !b.ai.fled && Math.random() < 0.45 + 0.4 * skillOf(b)) {
     const A = b.ai; A.fled = A.fleeing = true; A.evade = 4;
     A.ev.copy(b.pos).sub(P.pos).setY(0).normalize(); A.ev.y = 0.35; A.ev.normalize();
-    popup(b.base.toUpperCase() + ' IS RUNNING', '#ffb04a');
+    popup(b.base.toUpperCase() + ' IS RUNNING', '#ffb04a'); chat(b, 'flee');
     return;
   }
   if (b.ai.evade <= 0 && Math.random() < (kind === 'msl' ? 1 : 0.12) * (0.5 + 0.5 * skillOf(b))) botBreak(b, 0.9 + Math.random() * 0.8);
@@ -3561,6 +3576,8 @@ function botDown(b, byMe, kind) {
     if (b.id === NEM.id) revenge(nm);
     if (b.ai.fleeing) addStyle(250, 'NO ESCAPE', '#ffb04a');
     if (b.rage) addStyle(800, 'RAGE QUIT', '#ff3a3a');
+    const mates = BOTS.list.filter(o => !o.dead && o.m === 'fly' && !o.runner);
+    if (mates.length && Math.random() < 0.6) chat(mates[(Math.random() * mates.length) | 0], 'loss');
     killBonus(b.pos);
     if (b.boss) { ['storm', 'shield', 'supply'].forEach((k, j) => dropLoot(b.pos.clone().add(_jt.set((j - 1) * 9, 2, 0)), k)); burst(b.pos, 160, 40, FIRE, 0.9, 1.8); boom(1); kick(0.5); }
     else if (b.runner) { addStyle(1200, 'GOLDEN RUNNER CAUGHT', '#ffd24a'); unlock('goldrush'); dropLoot(b.pos, Math.random() < 0.5 ? 'storm' : 'shield'); burst(b.pos, 90, 26, [0xffd24a, 0xfff0a0, 0xffffff], 0.6, 1.2); }
@@ -3754,6 +3771,7 @@ function stepBots(dt) {
       let tail = !lead ? '' : lead.boss ? '\n👑 BOSS ' + lead.base.toUpperCase() + ' IS HERE' : '\n★ ACE ' + lead.base.toUpperCase() + ' LEADS THEM';
       if (M) { tail += `\n${M.i} ${M.n}: ${M.d}`; popup(`TWIST: ${M.n}`, M.c); }
       showMsg(`WAVE ${BOTS.wave}: ${lead?.boss ? 'BOSS WAVE' : n + ' BOTS'}${tail}`, lead || M ? 3 : 2); sfx.combo();
+      chat(lead || BOTS.list[0], 'wave', true);
       if (BOTS.wave >= 2 && Math.random() < 0.35) spawnRunner();
     }
   } else {
@@ -5419,7 +5437,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, chat, CHAT, FEED, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

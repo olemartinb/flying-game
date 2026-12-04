@@ -2364,7 +2364,7 @@ function onNet(m) {
   else if (m.t === 'hit') takeHit(m.by, m.w);
   else if (m.t === 'kill') {
     const vn = m.id === NET.id ? myName : (NET.remotes.get(m.id)?.name || 'someone');
-    if (m.by === NET.id && m.id !== NET.id) { WPN.kills++; addStyle(500, 'SHOT DOWN ' + vn.toUpperCase(), '#ff5a3a'); sfx.trick(); if (WPN.kills >= 3) unlock('ace'); }
+    if (m.by === NET.id && m.id !== NET.id) { WPN.kills++; addStyle(500, 'SHOT DOWN ' + vn.toUpperCase(), '#ff5a3a'); sfx.trick(); if (WPN.kills >= 3) unlock('ace'); onKill(); }
     else if (m.id !== NET.id) showMsg(`${NET.remotes.get(m.by)?.name || 'Someone'} shot down ${vn}`, 1.8);
     const r = NET.remotes.get(m.id); if (r) { burst(r.pos, 100, 28, FIRE, 0.7, 1.3); boom(0.4 * clamp(1 - r.pos.distanceTo(P.pos) / 400, 0.05, 1)); }
   }
@@ -2529,7 +2529,7 @@ const ACH = [
   ['photo', '📷', 'Paparazzi', 'Snap a photo in photo mode (P)'],
   ['train', '🚝', 'Train Surfer', 'Land on the roof of the sky train'], ['commuter', '🎫', 'Commuter', 'Ride the sky train for a whole minute'],
   ['mindgap', '🚧', 'Mind the Gap', 'Get hit by the sky train'], ['balloon', '🎈', 'Balloon Hopper', 'Bounce across 3 hot-air balloons in a row'],
-  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
+  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
 ];
 const ACH_GOT = new Set((() => { try { return JSON.parse(LS.getItem('carrotAch') || '[]'); } catch { return []; } })());
 let achT = 0;
@@ -2689,6 +2689,12 @@ function sonicBoom() {
 const WCFG = { peaSpeed: 340, peaRate: 11, peaHeat: 0.06, peaCool: 0.36, peaLife: 1.3, peaDmg: 9, peaR: 2.4,
   mslDmg: 55, mslSpeed: 230, mslTurn: 2.4, mslLife: 6, mslReload: 5, lockCone: 0.975, lockRange: 650, lockTime: 0.9,
   flareCd: 9, flareSafe: 20, hpRegen: 7, regenDelay: 3.5, prot: 3, botDmg: 0.6 };
+const KS = { t: 0, n: 0, streak: 0 };      // multi-kill window and kills since you last went down
+function onKill() {
+  KS.n = KS.t > 0 ? KS.n + 1 : 1; KS.t = 4; KS.streak++;
+  if (KS.n === 2) addStyle(300, 'DOUBLE KILL', '#ff8a3a'); else if (KS.n === 3) addStyle(600, 'TRIPLE KILL', '#ff6a2a'); else if (KS.n >= 4) addStyle(1000, 'SALAD SPINNER', '#ff3a3a');
+  if (KS.streak === 5) popup('5 IN A ROW: ON FIRE', '#ffb02a'); else if (KS.streak === 10) popup('10 IN A ROW: UNSTOPPABLE', '#ff5a3a');
+}
 const meId = () => NET.id ?? -1e6;          // who I am in missile targeting (offline too: bots aim chilis at me)
 const WPN = { heat: 0, over: false, acc: 1, firing: false, side: 1, msl: 2, mslT: 0, lock: 0, lockT: 0, beepT: 0, wasLocked: false,
   flareT: 0, hp: 100, hurtT: 9, prot: 0, warn: 0, warnBeep: 0, kills: 0, hits: 0, hitT: 0, flash: 0, lockedT: 0, held: { msl: false, flr: false },
@@ -2857,6 +2863,8 @@ function updateLock(dt, armed) {
 }
 // every physics step (outside the menu)
 function stepWeapons(dt, inp) {
+  if (mode === 'crash' && WPN.lastMode !== 'crash') onMyDown();
+  WPN.lastMode = mode; KS.t = Math.max(0, KS.t - dt);
   WPN.prot = Math.max(0, WPN.prot - dt); WPN.hurtT += dt; WPN.flareT = Math.max(0, WPN.flareT - dt); WPN.warn = Math.max(0, WPN.warn - dt);
   if (WPN.hurtT > WCFG.regenDelay && WPN.hp < 100 && mode !== 'crash') WPN.hp = Math.min(100, WPN.hp + WCFG.hpRegen * dt);
   WPN.heat = Math.max(0, WPN.heat - WCFG.peaCool * dt);
@@ -2941,7 +2949,11 @@ const TB = {}; for (const b of document.querySelectorAll('#tbtns button')) TB[b.
 // lock and fire a chili now and then, pop flares at yours, jink when you sit on their tail, and fall smoking when you
 // shoot them down. Their hits on you and yours on them are decided here; other players never see them.
 const BOT_NAMES = ['Radish Rex', 'Captain Kale', 'Sgt. Sprout', 'Turnip Tina', 'Leek Lightning', 'Major Marrow', 'Okra Oz', 'Parsnip Pete'];
-const BOTS = { on: false, list: [], seq: 0, hintT: 0, hinted: false, toldMsl: false };
+const BOTS = { on: false, list: [], seq: 0, hintT: 0, hinted: false, toldMsl: false, wave: 1, breakT: 0, best: +(LS.getItem('carrotWave') || 0) };
+// waves: shoot every bot down and the next wave comes in one bigger (up to 6) and a little sharper; get shot down and
+// the wave starts over. Your best cleared wave is kept on this device.
+const botSkill = () => Math.min(1, FUN.botSkill + 0.06 * (BOTS.wave - 1));
+const waveSize = () => Math.min(6, Math.round(FUN.bots) + BOTS.wave - 1);
 const BINP = { pitch: 0, roll: 0, yaw: 0, throttleUp: true, brake: false, boost: false };
 const _jt = new V3(), _jd = new V3(), _jl = new V3(), _jv = new V3(), _jq = new Q();
 const humans = () => { let n = 0; for (const r of NET.remotes.values()) if (!r.bot) n++; return n; };
@@ -2961,10 +2973,10 @@ function removeBot(b) {
   if (WPN.lock === b.id) { WPN.lock = 0; WPN.lockT = 0; }
 }
 function setBots(on) {
-  BOTS.on = on;
+  BOTS.on = on; BOTS.wave = 1; BOTS.breakT = 0;
   if (!on) while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]);
-  const n = Math.round(FUN.bots);
-  showMsg(on ? `${n} sparring bot${n > 1 ? 's' : ''} incoming!\n${TOUCH.on ? 'Tap 🤖' : 'B'} sends them home` : 'Bots sent home', 1.8);
+  const n = waveSize();
+  showMsg(on ? `WAVE 1: ${n} sparring bot${n > 1 ? 's' : ''} incoming!\n${TOUCH.on ? 'Tap 🤖' : 'B'} sends them home` : 'Bots sent home', 1.8);
   document.querySelector('#tsmall [data-a=bots]')?.classList.toggle('on', on);
 }
 function botWaypoint(b) {          // patrol: somewhere high over the city, not far from you
@@ -2979,7 +2991,7 @@ function spawnBot(b) {             // 650-1000 m out, above the roofs, level and
   b.q.setFromAxisAngle(UPV, Math.atan2(-_jt.x, -_jt.z));
   b.vel.copy(_jt).multiplyScalar(70); b.prev.copy(b.vel); b.acc.set(0, 0, 0);
   b.F.omega.set(0, 0, 0); b.F.throttle = 1; b.F.boost = 1;
-  b.hp = 100; b.m = 'fly'; b.ready = true; b.fi = false;
+  b.hp = 100; b.m = 'fly'; b.ready = true; b.fi = false; b.dead = false;
   Object.assign(A, { think: 0, avoid: 0, evade: 0, cool: 1.5, heat: 0, over: false, lockT: 0, mslT: 6 + Math.random() * 6, flareT: 0, hurt: 9, gh: 0, jx: 0, jy: 0, jT: 0, beep: 0, smoke: 0 });
   botWaypoint(b);
 }
@@ -3016,7 +3028,7 @@ function clearRun(b, dir, max) {   // how far (m) the bot can fly along dir befo
   return max;
 }
 function botSense(b) {
-  const A = b.ai, sk = FUN.botSkill;
+  const A = b.ai, sk = botSkill();
   _jv.copy(b.pos).addScaledVector(b.vel, 1.5);
   A.gh = Math.max(groundHeightAt(b.pos), groundHeightAt(_jv));
   let blocked = false;
@@ -3051,7 +3063,7 @@ function botSense(b) {
   }
 }
 function botMissile(b) {
-  const A = b.ai; A.mslT = 12 + Math.random() * 8 - FUN.botSkill * 4; A.lockT = 0;
+  const A = b.ai; A.mslT = 12 + Math.random() * 8 - botSkill() * 4; A.lockT = 0;
   _jv.set(0, 0, -1).applyQuaternion(b.q);
   const p = b.pos.clone().addScaledVector(_jv, 2), v = b.vel.clone().addScaledVector(_jv, 25);
   launchMissile({ mid: WPN.seq++, owner: b.id, p, v, to: meId(), mine: false, bot: true });
@@ -3062,15 +3074,15 @@ function botHit(b, kind) {
   if (b.m !== 'fly') return;
   b.hp -= kind === 'msl' ? WCFG.mslDmg : WCFG.peaDmg; b.ai.hurt = 0;
   if (b.hp <= 0) { b.hp = 0; botDown(b, true); return; }
-  if (b.ai.evade <= 0 && Math.random() < (kind === 'msl' ? 1 : 0.12) * (0.5 + 0.5 * FUN.botSkill)) botBreak(b, 0.9 + Math.random() * 0.8);
+  if (b.ai.evade <= 0 && Math.random() < (kind === 'msl' ? 1 : 0.12) * (0.5 + 0.5 * botSkill())) botBreak(b, 0.9 + Math.random() * 0.8);
 }
 function botDown(b, byMe) {
-  b.m = 'crash'; b.fi = false; b.ai.t = 6; b.ai.wreck = 2.5;
+  b.m = 'crash'; b.fi = false; b.dead = true; b.ai.t = 1e9; b.ai.wreck = 2.5;
   b.F.omega.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(9);
   burst(b.pos, 100, 28, FIRE, 0.7, 1.3); boom(0.5 * clamp(1 - b.pos.distanceTo(P.pos) / 400, 0.05, 1));
   if (WPN.lock === b.id) { WPN.lock = 0; WPN.lockT = 0; }
   const nm = b.name.replace('🤖 ', '').toUpperCase();
-  if (byMe) { WPN.kills++; addStyle(400, 'SHOT DOWN ' + nm, '#ff5a3a'); sfx.trick(); if (WPN.kills >= 3) unlock('ace'); }
+  if (byMe) { WPN.kills++; addStyle(400, 'SHOT DOWN ' + nm, '#ff5a3a'); sfx.trick(); if (WPN.kills >= 3) unlock('ace'); onKill(); }
   else if (mode === 'fly' && b.pos.distanceTo(P.pos) < 600) addStyle(200, 'OUTFLEW ' + nm, '#ffb04a');
 }
 function botWreck(b, dt) {         // tumbling down in smoke, then gone until it respawns
@@ -3089,7 +3101,7 @@ function botWreck(b, dt) {         // tumbling down in smoke, then gone until it
   if ((A.t -= dt) <= 0) spawnBot(b);
 }
 function stepBot(b, dt, hunting) {
-  const A = b.ai, F = b.F, sk = FUN.botSkill;
+  const A = b.ai, F = b.F, sk = botSkill();
   A.think -= dt; A.avoid -= dt; A.evade -= dt; A.cool -= dt; A.mslT -= dt; A.flareT -= dt; A.hurt += dt; A.jT -= dt;
   if (A.hurt > 5 && b.hp < 100) b.hp = Math.min(100, b.hp + 6 * dt);
   if (A.think <= 0) { A.think = 0.1; botSense(b); }
@@ -3132,14 +3144,39 @@ function stepBot(b, dt, hunting) {
   if (A.lockT > WCFG.lockTime * 1.6 && A.mslT <= 0) botMissile(b);
   if (hitsWorld(b.pos, 1.2)) botDown(b, false);
 }
+function waveCleared() {
+  const w = BOTS.wave;
+  addStyle(250 * w, `WAVE ${w} CLEARED`, '#5fe6ff'); sfx.ring(Math.min(9, w + 3));
+  if (w > BOTS.best) { BOTS.best = w; LS.setItem('carrotWave', String(w)); if (w > 1) popup(`NEW BEST: WAVE ${w}`, '#5fe6ff'); }
+  if (w >= 5) unlock('wave5');
+  BOTS.wave++; BOTS.breakT = 4;
+  WPN.hp = 100; WPN.msl = 2;           // patched up and rearmed for the next one
+}
+// you went down (shot or splat): your kill streak ends, and the bot wave starts over
+function onMyDown() {
+  KS.streak = 0;
+  if (!BOTS.on) return;
+  BOTS.list.forEach((b, i) => { if (b.dead) { b.dead = false; b.ai.t = 3 + i * 1.2; } else { b.hp = 100; b.ai.cool = 5; } });
+  if (BOTS.breakT <= 0 && BOTS.list.length) popup(`WAVE ${BOTS.wave} STARTS OVER`, '#ff9a5a');
+}
 function stepBots(dt) {
   if (!BOTS.on) {                   // alone in the sky for a while: suggest them, once
     if (!BOTS.hinted && mode === 'fly' && !humans() && (BOTS.hintT += dt) > 25) { BOTS.hinted = true; popup(TOUCH.on ? 'ALONE? TAP 🤖 FOR SPARRING BOTS' : 'ALONE? PRESS B FOR SPARRING BOTS', '#ff9a5a'); }
     return;
   }
-  const n = Math.round(FUN.bots);
-  while (BOTS.list.length < n) addBot();
-  while (BOTS.list.length > n) removeBot(BOTS.list[BOTS.list.length - 1]);
+  if (BOTS.breakT > 0) {             // a breather between waves, then the next one rolls in
+    if ((BOTS.breakT -= dt) <= 0) {
+      const n = waveSize();
+      while (BOTS.list.length < n) addBot();
+      BOTS.list.forEach((b, i) => { if (b.dead) { b.dead = false; b.ai.t = 0.4 + i * 1.2; } });
+      showMsg(`WAVE ${BOTS.wave}: ${n} BOTS`, 2); sfx.combo();
+    }
+  } else {
+    const n = waveSize();
+    while (BOTS.list.length < n) addBot();
+    while (BOTS.list.length > n) removeBot(BOTS.list[BOTS.list.length - 1]);
+    if (BOTS.list.every(b => b.dead)) waveCleared();
+  }
   const hunting = mode === 'fly' && launchT <= 0;
   for (const b of BOTS.list) { if (b.m === 'crash') botWreck(b, dt); else stepBot(b, dt, hunting); }
 }
@@ -3300,6 +3337,7 @@ function funAny(dt) {
     if (pk.pos.distanceToSquared(P.pos) < 25 && mode !== 'crash') {
       pk.t = 12; pk.g.visible = false; P.boost = Math.min(1, P.boost + 0.35);
       sfx.pickup(); burst(pk.pos, 50, 10, [0xffc23a, 0xfff1a0], 0.4, 0.8, 2.5); addStyle(100, 'GOLDEN CARROT', '#ffc23a');
+      if (WPN.hp < 100) { WPN.hp = Math.min(100, WPN.hp + 35); popup('+35 HEALTH', '#7dff8a'); }   // a golden carrot also patches you up mid-dogfight
     }
   }
   if (STY.comboT > 0 && (STY.comboT -= dt) <= 0) bankCombo();
@@ -4622,7 +4660,8 @@ function updatePlayerList() {
   const rows = [{ name: myName, ring: nextRing, best: bestTime, color: me.colorIndex, me: true, ch: myChar, sc: STY.score, k: WPN.kills },
     ...[...NET.remotes.values()].map(r => ({ name: r.name, ring: r.bot ? -1 : r.ring || 0, best: r.best, color: r.color, ch: r.char, sc: r.sc, k: r.k, bot: r.bot, hp: r.hp }))];
   rows.sort((a, b) => b.ring - a.ring);
-  $('players').innerHTML = rows.map(r => `<div class="${r.me ? 'me' : ''}">${dot(r.color)} ${(CHARS[r.ch] || CHARS.carrot).emoji} ${esc(r.name)}${r.bot ? ` · ${Math.round(r.hp)}%` : ` · ring ${Math.min(r.ring, rings.length)}/${rings.length}`}${r.best ? ' · best ' + fmt(r.best) : ''}${r.sc ? ' · ★' + r.sc : ''}${r.k ? ' · ✈' + r.k : ''}</div>`).join('');
+  const up = BOTS.list.filter(b => !b.dead).length;
+  $('players').innerHTML = (BOTS.on ? `<div>🤖 Wave ${BOTS.wave} · ${up}/${BOTS.list.length} up${BOTS.best ? ' · best ' + BOTS.best : ''}</div>` : '') + rows.map(r => `<div class="${r.me ? 'me' : ''}">${dot(r.color)} ${(CHARS[r.ch] || CHARS.carrot).emoji} ${esc(r.name)}${r.bot ? ` · ${Math.round(r.hp)}%` : ` · ring ${Math.min(r.ring, rings.length)}/${rings.length}`}${r.best ? ' · best ' + fmt(r.best) : ''}${r.sc ? ' · ★' + r.sc : ''}${r.k ? ' · ✈' + r.k : ''}</div>`).join('');
   $('net').textContent = NET.id ? `${humans() + 1} online · G = race everyone` : (active ? NET.status : '');
 }
 function updateHUD(dt) {

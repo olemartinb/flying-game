@@ -121,7 +121,7 @@
   #lockmk span { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); font-size: 11px; white-space: nowrap; color: inherit; }
   #lockmk.locked { border-color: #ff3a2a; color: #ff3a2a; border-width: 3px; }
   #cross { transition: transform .08s, border-color .08s; } #cross.hit { border-color: #ff4040; transform: scale(2.2) rotate(45deg); border-radius: 0; }
-  #hpb { background: #ff5a5a; } #heat { background: #8dff3a; } #heat.over { background: #ff3a2a; }
+  #hpb { background: #ff5a5a; } #heat { background: #8dff3a; } #heat.over { background: #ff3a2a; } #heat.storm { background: #ffd23a; }
   #lbp { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); background: #000b; padding: 8px 14px; border-radius: 8px; font-size: 13px; line-height: 1.5; display: none; min-width: 220px; }
   #lbp b, #lb b { color: #5fe6ff; }
   #lb { font-size: 14px; margin: 6px auto 0; max-width: 520px; line-height: 1.45; }
@@ -1580,7 +1580,8 @@ function makeCharacter(id, colorIndex) {
   };
   C.setColor(colorIndex);
   const torso = new THREE.Mesh(charBodyGeo(id), mats.carrot); torso.castShadow = true; torso.receiveShadow = true; group.add(torso);
-  const add = (geo, mat, x, y, z, sx = 1, sy = sx, sz = sx) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; group.add(m); return m; };
+  const statics = [];        // parts fixed on the body: merged below into one mesh per material
+  const add = (geo, mat, x, y, z, sx = 1, sy = sx, sz = sx) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; group.add(m); statics.push(m); return m; };
   // body radius at a body-z (with the bend's backward shift)
   const rAt = z => { const t = clamp((-z - headZ) / len, 0, 1); return { r: def.prof(t), sh: def.bend ? def.bend * len * 4 * (t - 0.5) ** 2 : 0 }; };
   if (def.hairs) {     // fine root hairs
@@ -1655,7 +1656,26 @@ function makeCharacter(id, colorIndex) {
   const backR = rAt(armZ + 0.05);
   makeChain(C, { kind: 'cape', side: 1, root: new V3(0, backR.r * 0.92 + backR.sh, armZ + 0.02), lens: [0.3, 0.3, 0.28], w: clamp(backR.r * 1.7, 0.35, 0.7),
     mat: mats.cape, geo: capeGeo, k: 8, cw: 0.03 });
-  C.dispose = () => { scene.remove(group); Object.values(mats).forEach(m => m.dispose()); };
+  // The face is smaller than a shadow-map texel, so it casts nothing. Everything fixed on the body (root hairs, eye whites,
+  // mouth, hats, broccoli florets) merges into one mesh per material: a carrot drops from 61 meshes to 45, for you and for
+  // every rival near enough to show its details.
+  const pupils = new Set(C.eyes.map(e => e.pu)), merged = [];
+  for (const m of statics) if ([SHARED.eye, SHARED.pupil, SHARED.mouth, SHARED.stache, SHARED.gold].includes(m.material)) m.castShadow = false;
+  const byMat = new Map();
+  for (const m of statics) if (!pupils.has(m) && !m.material.vertexColors) { const k = m.material.uuid + m.castShadow; if (!byMat.has(k)) byMat.set(k, []); byMat.get(k).push(m); }
+  for (const ms of byMat.values()) {
+    if (ms.length < 2) continue;
+    const geos = ms.map(m => {
+      m.updateMatrix(); const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
+      return g.applyMatrix4(m.matrix);
+    });
+    const one = new THREE.Mesh(mergeGeometries(geos), ms[0].material); one.castShadow = ms[0].castShadow;
+    geos.forEach(g => g.dispose()); merged.push(one.geometry);
+    for (const m of ms) group.remove(m);
+    group.add(one);
+  }
+  C.dispose = () => { scene.remove(group); Object.values(mats).forEach(m => m.dispose()); merged.forEach(g => g.dispose()); };
   C.torso = torso; C.far = false; C.lodParts = group.children.filter(ch => ch !== torso);
   return C;
 }
@@ -1687,11 +1707,13 @@ function makeChain(C, opt) {
   const n = opt.lens.length + 1, pts = [], prev = [];
   let z = 0;
   for (let i = 0; i < n; i++) { const p = opt.root.clone(); p.z += z; z += opt.lens[i] || 0; pts.push(p); prev.push(p.clone()); }
-  const segs = opt.lens.map((_, i) => { const m = new THREE.Mesh(opt.geos ? opt.geos[i] : opt.geo || cylGeo, opt.mats ? opt.mats[i] : opt.mat); m.castShadow = true; C.group.add(m); return m; });
+  // thin crown stems and the hands and feet are thinner than a shadow-map texel: they cast nothing
+  const segs = opt.lens.map((_, i) => { const geo = opt.geos ? opt.geos[i] : opt.geo || cylGeo, m = new THREE.Mesh(geo, opt.mats ? opt.mats[i] : opt.mat);
+    m.castShadow = !(opt.kind === 'leaf' && geo === stemGeo && (opt.r || 0) < 0.03); C.group.add(m); return m; });
   const joints = [];
   if (opt.joints) for (let i = 1; i < n - 1; i++) { const j = new THREE.Mesh(sphGeo, opt.mat); j.scale.setScalar(opt.r * 0.95); C.group.add(j); joints.push(j); }
   let end = null;
-  if (opt.end) { end = new THREE.Mesh(tipGeo, opt.end.mat); end.scale.set(...opt.end.s); end.castShadow = true; C.group.add(end); }
+  if (opt.end) { end = new THREE.Mesh(tipGeo, opt.end.mat); end.scale.set(...opt.end.s); C.group.add(end); }
   C.chains.push({ ...opt, pts, prev, segs, joints, end, targets: pts.map(p => p.clone()) });
 }
 
@@ -2763,10 +2785,15 @@ function onMyHit(r, kind, p) {
 }
 function takeHit(by, w) {
   if (WPN.prot > 0 || mode === 'menu' || mode === 'crash' || mode === 'countdown') return;
-  const dmg = (w === 'msl' ? WCFG.mslDmg : WCFG.peaDmg) * (by < 0 ? WCFG.botDmg : 1) / Math.sqrt((P.stats || STAT1).tough);
-  WPN.hp -= dmg; WPN.hurtT = 0; WPN.flash = Math.min(1, WPN.flash + (w === 'msl' ? 0.9 : 0.22));
   const att = NET.remotes.get(by);
   if (att) { const h = IND.hits.find(x => x.id === by); if (h) { h.t = 1.3; h.w = w; } else if (IND.hits.length < 6) IND.hits.push({ id: by, p: att.pos.clone(), t: 1.3, w }); }
+  if (PWR.shield > 0) {                     // the salad shield eats the hit; a chili knocks 4 s off it
+    PWR.hitT = 1; sfxTone('sine', 700, 1500, 0.09, 0.05);
+    if (w === 'msl') { PWR.shield = Math.max(0.01, PWR.shield - 4); kick(0.3); boom(0.3); burst(P.pos, 40, 16, [0x5fe6ff, 0xffffff], 0.5, 0.7); }
+    return;
+  }
+  const dmg = (w === 'msl' ? WCFG.mslDmg : WCFG.peaDmg) * (by < 0 ? WCFG.botDmg : 1) / Math.sqrt((P.stats || STAT1).tough);
+  WPN.hp -= dmg; WPN.hurtT = 0; WPN.flash = Math.min(1, WPN.flash + (w === 'msl' ? 0.9 : 0.22));
   if (w === 'msl') { kick(0.8); boom(0.7); burst(P.pos, 60, 22, FIRE, 0.6, 1); } else { kick(0.1); sfxTone('triangle', 220, 110, 0.06, 0.07); }
   if (WPN.hp <= 0) {
     WPN.hp = 0; const r = NET.remotes.get(by);
@@ -2776,7 +2803,24 @@ function takeHit(by, w) {
     feed(who(r ? r.name : 'a rival', r?.bot ? '#ffa040' : '#5fe6ff') + WICON(w) + ME_TAG()); WPN.byShot = true;
   }
 }
-function resetCombat() { WPN.hp = 100; WPN.prot = WCFG.prot; WPN.heat = 0; WPN.over = false; WPN.warn = 0; WPN.flash = 0; WPN.hurtT = 9; }
+function resetCombat() { WPN.hp = 100; WPN.prot = WCFG.prot; WPN.heat = 0; WPN.over = false; WPN.warn = 0; WPN.flash = 0; WPN.hurtT = 9; PWR.storm = PWR.shield = 0; }
+// power-ups from loot crates: PEA STORM (8 s of faster fire that never overheats) and SALAD SHIELD (10 s bubble that
+// eats every hit). Both end when you go down.
+const PWR = { storm: 0, shield: 0, hitT: 0, bub: null };
+{
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { c: { value: new THREE.Color(0x5fe6ff) }, k: { value: 1 } },
+    vertexShader: 'varying vec3 vN, vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform vec3 c; uniform float k; varying vec3 vN, vV; void main() { float f = pow(1.0 - abs(dot(vN, vV)), 2.5); gl_FragColor = vec4(c * (0.06 + f * 1.4) * k, 1.0); }' });
+  PWR.bub = new THREE.Mesh(new THREE.SphereGeometry(1.9, 24, 16), m); PWR.bub.visible = false; PWR.bub.renderOrder = 5; scene.add(PWR.bub);
+}
+function drawShield(dt, at) {
+  const B = PWR.bub, on = PWR.shield > 0 && mode !== 'crash' && mode !== 'menu';
+  B.visible = on && (PWR.shield > 2 || PWR.shield * 4 % 1 > 0.3);                    // flickers for its last 2 s
+  if (!on) return;
+  PWR.hitT = Math.max(0, PWR.hitT - dt * 3);
+  B.position.copy(at); B.scale.setScalar(1 + PWR.hitT * 0.12); B.material.uniforms.k.value = 1 + PWR.hitT * 2.5;
+}
 function launchMissile(o) {
   const mesh = CHILI.find(g => !g.visible); if (!mesh) return;
   mesh.visible = true;
@@ -2901,12 +2945,14 @@ function stepWeapons(dt, inp) {
   if (WPN.hurtT > WCFG.regenDelay && WPN.hp < 100 && mode !== 'crash') WPN.hp = Math.min(100, WPN.hp + WCFG.hpRegen * dt);
   WPN.heat = Math.max(0, WPN.heat - WCFG.peaCool * dt);
   if (WPN.over && WPN.heat < 0.35) WPN.over = false;
+  if (PWR.storm > 0 && (PWR.storm -= dt) <= 0) { PWR.storm = 0; showMsg('Pea storm over', 0.9); }
+  if (PWR.shield > 0 && (PWR.shield -= dt) <= 0) { PWR.shield = 0; showMsg('Shield down', 0.9); sfxTone('sine', 900, 300, 0.25, 0.05); }
   const armed = mode === 'fly' && launchT <= 0;
   WPN.firing = armed && inp.fire && !WPN.over;
   if (WPN.firing) {
-    WPN.acc += dt * WCFG.peaRate;
+    WPN.acc += dt * WCFG.peaRate * (PWR.storm > 0 ? 1.8 : 1);
     while (WPN.acc >= 1) {
-      WPN.acc -= 1; firePea(P.pos, P.q, P.vel, true, NET.id || 0); WPN.heat += WCFG.peaHeat; WPN.nShot = (WPN.nShot || 0) + 1;
+      WPN.acc -= 1; firePea(P.pos, P.q, P.vel, true, NET.id || 0); WPN.heat += PWR.storm > 0 ? 0 : WCFG.peaHeat; WPN.nShot = (WPN.nShot || 0) + 1;
       if (WPN.heat >= 1) { WPN.over = true; WPN.firing = false; sfxNoise(0.4, 0.2, 'highpass', 5000, 1500); showMsg('OVERHEATED', 0.7); break; }
     }
   } else WPN.acc = 1;                                   // the first pea leaves the moment you press
@@ -2965,8 +3011,9 @@ function drawWeapons(dt) {
   // gauges
   $('hpb').style.width = WPN.hp.toFixed(0) + '%';
   $('hprow').style.display = NET.remotes.size || WPN.hp < 100 ? '' : 'none';
-  const hb = $('heat'); hb.style.width = (Math.max(0.02, 1 - WPN.heat) * 100).toFixed(0) + '%'; hb.classList.toggle('over', WPN.over);
-  $('wst').textContent = `${WPN.over ? 'OVERHEATED' : 'PEA CANNON'} · 🌶 ${WPN.msl} · 🍿 ${WPN.flareT > 0 ? Math.ceil(WPN.flareT) + 's' : 'READY'}`;
+  const hb = $('heat'); hb.style.width = (Math.max(0.02, 1 - WPN.heat) * 100).toFixed(0) + '%'; hb.classList.toggle('over', WPN.over); hb.classList.toggle('storm', PWR.storm > 0);
+  const wst = `${WPN.over ? 'OVERHEATED' : PWR.storm > 0 ? '⛈ PEA STORM ' + Math.ceil(PWR.storm) + 's' : 'PEA CANNON'} · 🌶 ${WPN.msl} · 🍿 ${WPN.flareT > 0 ? Math.ceil(WPN.flareT) + 's' : 'READY'}${PWR.shield > 0 ? ' · 🛡 ' + Math.ceil(PWR.shield) + 's' : ''}`;
+  if (wst !== WPN.wstS) { WPN.wstS = wst; $('wst').textContent = wst; }          // touch the DOM only when it changes
   if (TOUCH.on) {
     TB.msl.textContent = '🌶' + WPN.msl; TB.msl.classList.toggle('off', WPN.msl === 0);
     TB.flr.classList.toggle('off', WPN.flareT > 0);
@@ -3037,7 +3084,7 @@ function drawIndicators(dt) {
     const d2 = r.pos.distanceToSquared(P.pos); if (d2 < 1800 * 1800) items.push({ d2, p: r.pos, col: r.bot ? '#ffa040' : '#5fe6ff', lk: r.id === WPN.lock });
   }
   for (const m of WPN.missiles) if (m.to && m.to === me) items.push({ d2: 0, p: m.p, col: '#ff3a2a', msl: true });
-  for (const L of LOOT.items) if (L.on) { const d2 = L.pos.distanceToSquared(P.pos); if (d2 < 1800 * 1800) items.push({ d2, p: L.pos, col: '#7dff8a' }); }
+  for (const L of LOOT.items) if (L.on) { const d2 = L.pos.distanceToSquared(P.pos); if (d2 < 1800 * 1800) items.push({ d2, p: L.pos, col: LOOT_KIND[L.kind].css }); }
   if (!items.length) return;
   items.sort((a, b) => a.d2 - b.d2);
   const M = 30, blink = performance.now() % 300 < 160, placed = [];
@@ -3223,7 +3270,7 @@ function botDown(b, byMe, kind) {
   if (byMe) {
     WPN.kills++; addStyle(b.ace ? 1500 : 400, (b.ace ? 'ACE DOWN: ' : 'SHOT DOWN ') + nm.replace('★ ACE ', ''), b.ace ? '#ffd24a' : '#ff5a3a'); sfx.trick();
     if (WPN.kills >= 3) unlock('ace'); if (b.ace) unlock('acebot'); onKill();
-    if (b.ace || Math.random() < 0.5) dropLoot(b.pos);
+    if (b.ace || Math.random() < 0.5) dropLoot(b.pos, lootKind());
   }
   else if (mode === 'fly' && b.pos.distanceTo(P.pos) < 600) addStyle(200, 'OUTFLEW ' + nm, '#ffb04a');
 }
@@ -3302,7 +3349,7 @@ function waveCleared() {
 }
 // you went down (shot or splat): your kill streak ends, and the bot wave starts over
 function onMyDown() {
-  KS.streak = 0;
+  KS.streak = 0; PWR.storm = PWR.shield = 0;
   if (!WPN.byShot && (BOTS.on || humans())) feed(ME_TAG() + ' 💥');
   WPN.byShot = false;
   if (!BOTS.on) return;
@@ -3311,23 +3358,34 @@ function onMyDown() {
   waveStats();
 }
 // ---- loot: a bot you shoot down drops a crate on a parachute (an ace always, the rest half the time). Fly or run
-// through it for a chili missile (up to 4) and +30 health. Crates drift down, sit where they land, and go after 30 s.
+// through it. Green supply crates give a chili missile (up to 4) and +30 health; gold ones a PEA STORM; cyan ones a
+// SALAD SHIELD. Crates drift down, sit where they land, and go after 30 s.
 const LOOT = { items: [] };
+const LOOT_KIND = {
+  supply: { col: 0x7dff8a, can: 0xff6a3a, css: '#7dff8a' },
+  storm:  { col: 0xffd23a, can: 0xffb020, css: '#ffd23a' },
+  shield: { col: 0x5fe6ff, can: 0x2a9cff, css: '#5fe6ff' },
+};
 {
   const crateG = new THREE.BoxGeometry(1.6, 1.6, 1.6), crateM = new THREE.MeshLambertMaterial({ color: 0xb07a3a, emissive: 0x2a1606 });
-  const canG = new THREE.SphereGeometry(2.6, 10, 5, 0, PI * 2, 0, PI / 2), canM = new THREE.MeshLambertMaterial({ color: 0xff6a3a, emissive: 0x3a1006, side: THREE.DoubleSide });
-  const glowM = new THREE.SpriteMaterial({ map: softDot, color: hdr(0x7dff8a, 2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const canG = new THREE.SphereGeometry(2.6, 10, 5, 0, PI * 2, 0, PI / 2);
+  for (const k of Object.values(LOOT_KIND)) {
+    k.canM = new THREE.MeshLambertMaterial({ color: k.can, emissive: new THREE.Color(k.can).multiplyScalar(0.2), side: THREE.DoubleSide });
+    k.glowM = new THREE.SpriteMaterial({ map: softDot, color: hdr(k.col, 2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  }
   for (let i = 0; i < 4; i++) {
-    const g = new THREE.Group(), crate = new THREE.Mesh(crateG, crateM), can = new THREE.Mesh(canG, canM), glow = new THREE.Sprite(glowM);
+    const g = new THREE.Group(), crate = new THREE.Mesh(crateG, crateM), can = new THREE.Mesh(canG, LOOT_KIND.supply.canM), glow = new THREE.Sprite(LOOT_KIND.supply.glowM);
     crate.castShadow = true; can.position.y = 3.3; can.scale.y = 0.75; glow.scale.setScalar(7);
     g.add(crate, can, glow); g.visible = false; scene.add(g);
-    LOOT.items.push({ g, can, on: false, landed: false, t: 0, pos: new V3() });
+    LOOT.items.push({ g, can, glow, kind: 'supply', on: false, landed: false, t: 0, pos: new V3() });
   }
 }
-function dropLoot(p) {
+function dropLoot(p, kind = 'supply') {
   const L = LOOT.items.find(l => !l.on) || LOOT.items.reduce((a, l) => (l.t < a.t ? l : a));
-  Object.assign(L, { on: true, landed: false, t: 30 }); L.pos.copy(p); L.can.visible = true; L.g.visible = true; L.g.rotation.set(0, 0, 0);
+  Object.assign(L, { on: true, landed: false, t: 30, kind }); L.pos.copy(p); L.can.visible = true; L.g.visible = true; L.g.rotation.set(0, 0, 0);
+  L.can.material = LOOT_KIND[kind].canM; L.glow.material = LOOT_KIND[kind].glowM;
 }
+const lootKind = () => { const r = Math.random(); return r < 0.5 ? 'supply' : r < 0.75 ? 'storm' : 'shield'; };
 function clearLoot() { for (const L of LOOT.items) { L.on = false; L.g.visible = false; } }
 function stepLoot(dt) {
   for (const L of LOOT.items) {
@@ -3343,9 +3401,12 @@ function stepLoot(dt) {
     L.g.visible = L.t > 5 || L.t * 4 % 1 > 0.35;                       // blinks for its last 5 s
     if (mode !== 'menu' && mode !== 'crash' && mode !== 'countdown' && L.pos.distanceToSquared(P.pos) < 7 * 7) {
       L.on = false; L.g.visible = false;
-      WPN.msl = Math.min(4, WPN.msl + 1); WPN.hp = Math.min(100, WPN.hp + 30);
-      popup('LOOT: +1 CHILI · +30 HEALTH', '#7dff8a'); sfx.combo();
-      burst(L.pos, 50, 14, [0x7dff8a, 0xffe04a, 0xffffff], 0.5, 0.9, 2.5);
+      const K = LOOT_KIND[L.kind];
+      if (L.kind === 'storm') { PWR.storm = 8; WPN.heat = 0; WPN.over = false; popup('⛈ PEA STORM: 8 s, NO OVERHEAT', K.css); }
+      else if (L.kind === 'shield') { PWR.shield = 10; PWR.hitT = 1; popup('🛡 SALAD SHIELD: 10 s', K.css); }
+      else { WPN.msl = Math.min(4, WPN.msl + 1); WPN.hp = Math.min(100, WPN.hp + 30); popup('LOOT: +1 CHILI · +30 HEALTH', K.css); }
+      sfx.combo();
+      burst(L.pos, 50, 14, [K.col, 0xffe04a, 0xffffff], 0.5, 0.9, 2.5);
     }
   }
 }
@@ -4077,7 +4138,7 @@ function drawMap(dt) {
   g.fillStyle = 'rgba(255,90,74,.8)'; for (const m of mushrooms) { g.beginPath(); g.arc(X(m.x), Y(m.z), m.R * S, 0, PI * 2); g.fill(); }
   g.fillStyle = '#3fd6ff'; for (const s of slings) g.fillRect(X(s.pos.x) - 2.5, Y(s.pos.z) - 2.5, 5, 5);
   g.fillStyle = '#ffc23a'; for (const pk of pickups) if (pk.g.visible) g.fillRect(X(pk.pos.x) - 1.5, Y(pk.pos.z) - 1.5, 3, 3);
-  g.fillStyle = '#7dff8a'; for (const L of LOOT.items) if (L.on) g.fillRect(X(L.pos.x) - 3, Y(L.pos.z) - 3, 6, 6);
+  for (const L of LOOT.items) if (L.on) { g.fillStyle = LOOT_KIND[L.kind].css; g.fillRect(X(L.pos.x) - 3, Y(L.pos.z) - 3, 6, 6); }
   rings.forEach((r, i) => {
     const nx = i === nextRing; g.beginPath(); g.arc(X(r.pos.x), Y(r.pos.z), nx ? 5 : 3, 0, PI * 2);
     g.fillStyle = r.done ? 'rgba(92,214,92,.6)' : nx ? '#ffe04a' : 'rgba(255,255,255,.7)'; g.fill();
@@ -4948,7 +5009,7 @@ function frame(now) {
   bodySway(dt);
   me.group.position.copy(renderPos); me.group.position.y += SW.bob;
   me.group.quaternion.copy(P.q).multiply(_qSway);
-  drawLimbs(me);
+  drawLimbs(me); drawShield(dt, me.group.position);
   for (const r of NET.remotes.values()) {
     r.C.group.visible = r.tag.visible = r.ready;
     if (!r.ready) continue;
@@ -4989,7 +5050,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

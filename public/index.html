@@ -62,6 +62,8 @@
   #achs { margin: 10px auto 0; font-size: 20px; letter-spacing: 3px; max-width: 520px; }
   #achs span { display: inline-block; filter: grayscale(1); opacity: .28; cursor: default; } #achs span.got { filter: none; opacity: 1; }
   #achs div { font-size: 12px; letter-spacing: 0; opacity: .75; margin-bottom: 3px; }
+  #daily { margin: 10px auto 0; max-width: 520px; font-size: 13px; line-height: 1.45; }
+  #daily div { font-size: 12px; opacity: .75; margin-bottom: 3px; } #daily p { margin: 1px 0; } #daily b { color: #ffe04a; margin-left: 6px; } #daily p.ok { color: #7dff8a; } #daily p.ok b { color: #7dff8a; }
   #scorebox { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); text-align: center; }
   #score { font-size: 30px; font-weight: bold; color: #ffe04a; }
   #combo { font-size: 16px; color: #ff9a2e; height: 20px; font-weight: bold; }
@@ -144,7 +146,7 @@
     #start h1 { font-size: 28px; margin: 0 0 4px; } #start > div { font-size: 14px; line-height: 1.4; } #start .intro { display: none; }
     .chars { gap: 5px; margin: 6px auto; } .card { width: 62px; padding: 3px 2px; font-size: 9.5px; } .card .em { font-size: 22px; }
     .charInfo { font-size: 12px; min-height: 0; } .stats { gap: 8px; font-size: 10px; flex-wrap: wrap; justify-content: center; }
-    #achs { font-size: 15px; letter-spacing: 1px; } #volrow { font-size: 12px; } #volrow input { width: 120px; }
+    #achs { font-size: 15px; letter-spacing: 1px; } #daily { font-size: 11px; } #volrow { font-size: 12px; } #volrow input { width: 120px; }
     #start input { font-size: 17px; width: 160px; } #start button { font-size: 17px; padding: 6px 20px; }
   }
   @media (max-width: 600px) { #tune { width: 100vw; } #start h1 { font-size: 32px; } .card { width: 76px; } .card .em { font-size: 26px; } #pops { width: 96vw; } .pop { font-size: 17px; } #time { font-size: 24px; } }
@@ -207,7 +209,7 @@
   Bank with the mouse, then pull to turn. Speed is life.</div>
   <div class="chars" id="chars"></div>
   <div class="charInfo" id="charInfo"></div>
-  <div id="achs"></div><div id="lb"></div><br>
+  <div id="achs"></div><div id="daily"></div><div id="lb"></div><br>
   <div id="goRow"><input id="name" maxlength="16" placeholder="Your name" autocomplete="off"><button id="fly">FLY</button></div>
   <div id="volrow">🔊 Volume <input type="range" id="vol" min="0" max="1" step="0.01"> &nbsp; <span style="opacity:.7">(T in game = tune everything)</span></div><br>
   <div id="join">Connecting…</div>
@@ -2587,7 +2589,7 @@ const ACH = [
   ['photo', '📷', 'Paparazzi', 'Snap a photo in photo mode (P)'],
   ['train', '🚝', 'Train Surfer', 'Land on the roof of the sky train'], ['commuter', '🎫', 'Commuter', 'Ride the sky train for a whole minute'],
   ['mindgap', '🚧', 'Mind the Gap', 'Get hit by the sky train'], ['balloon', '🎈', 'Balloon Hopper', 'Bounce across 3 hot-air balloons in a row'],
-  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['dodge', '🌀', 'Rolled With It', 'Barrel-roll out of a chili missile'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['golden', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
+  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['daily', '📅', 'Daily Grind', 'Finish all three daily challenges in one day'], ['dodge', '🌀', 'Rolled With It', 'Barrel-roll out of a chili missile'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['golden', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
 ];
 const ACH_GOT = new Set((() => { try { return JSON.parse(LS.getItem('carrotAch') || '[]'); } catch { return []; } })());
 let achT = 0;
@@ -2624,9 +2626,74 @@ function achFromLabel(label) {
   else if (label.startsWith('UMBRELLA')) unlock('umbrella');
   else { const m = label.match(/^SKIP x(\d+)/); if (m && +m[1] >= 3) unlock('skip'); }
 }
+// ---- daily challenges: three a day (one flying, one fighting, one either), picked from the date so everyone gets the
+// same three. Progress comes from the style labels the game already shows; finish all three on days in a row for a streak.
+const DAILY = [
+  { id: 'kills', i: '🎯', n: 'TEN DOWN', t: 'Shoot down 10 bots or rivals', g: 10, k: 'c', re: /^(SHOT DOWN|ACE DOWN|BOSS DOWN)/ },
+  { id: 'wave', i: '🤖', n: 'WAVE 4', t: 'Clear wave 4 of the sparring bots', g: 4, k: 'c', re: /^WAVE (\d+) CLEARED/, max: true },
+  { id: 'trick', i: '🎪', n: 'TRICK SHOTS', t: 'Land 3 trick kills (long shot, point blank, upside down, clutch)', g: 3, k: 'c', re: /^(LONG SHOT|POINT BLANK|UPSIDE DOWN|CLUTCH)/ },
+  { id: 'dodge', i: '🌀', n: 'ROLL DODGE', t: 'Barrel-roll out of a chili missile', g: 1, k: 'c', re: /^MISSILE DODGED/ },
+  { id: 'golden', i: '🪙', n: 'GOLD RUSH', t: 'Catch a golden runner bot', g: 1, k: 'c', re: /^GOLDEN RUNNER CAUGHT/ },
+  { id: 'twist', i: '🎲', n: 'TWISTED', t: 'Beat 2 wave twists', g: 2, k: 'c', re: / BEATEN$/ },
+  { id: 'flawless', i: '✨', n: 'FLAWLESS', t: 'Clear a bot wave without a scratch', g: 1, k: 'c', re: /^FLAWLESS/ },
+  { id: 'loot', i: '📦', n: 'LOOTER', t: 'Grab 4 loot crates', g: 4, k: 'c' },
+  { id: 'close', i: '😬', n: 'CLOSE CALLS', t: 'Pull off 5 close calls', g: 5, k: 'f', re: /CLOSE CALL$/ },
+  { id: 'loop', i: '➰', n: 'LOOPY', t: 'Fly 3 loops', g: 3, k: 'f', re: /LOOP$/ },
+  { id: 'hop', i: '🚁', n: 'ROOF HOPPER', t: 'Land on 2 rooftop beacons', g: 2, k: 'f', re: /^ROOFTOP HOP/ },
+  { id: 'cloud', i: '☁️', n: 'CLOUD BUSTER', t: 'Punch through 4 clouds', g: 4, k: 'f', re: /^CLOUD PUNCH/ },
+  { id: 'finish', i: '🏁', n: 'TWO LAPS', t: 'Finish the ring course twice', g: 2, k: 'f' },
+  { id: 'speed', i: '💨', n: 'SPEED 320', t: 'Hit 320 km/h', g: 320, k: 'f', max: true },
+];
+const dayKey = (t = Date.now()) => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function dailyPick(day) {
+  let h = 2166136261; for (const c of day) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  const r = () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
+  const fl = DAILY.filter(c => c.k === 'f'), co = DAILY.filter(c => c.k === 'c');
+  const a = fl[Math.floor(r() * fl.length)], b = co[Math.floor(r() * co.length)], rest = DAILY.filter(x => x !== a && x !== b);
+  return [a, b, rest[Math.floor(r() * rest.length)]];
+}
+const DLY = { day: '', list: [], prog: {}, done: [], sp: 0 };
+function dailyLoad() {
+  const day = dayKey(); if (DLY.day === day) return;
+  let v = {}; try { v = JSON.parse(LS.getItem('carrotDaily') || '{}'); } catch { }
+  const same = v.day === day;
+  Object.assign(DLY, { day, list: dailyPick(day), prog: same ? v.prog || {} : {}, done: same ? v.done || [] : [], sp: 0 });
+}
+function dailyStreak() {
+  let st = {}; try { st = JSON.parse(LS.getItem('carrotStreak') || '{}'); } catch { }
+  return st.last === dayKey() || st.last === dayKey(Date.now() - 864e5) ? st : { last: '', n: 0 };
+}
+function daily(id, n = 1) {
+  dailyLoad();
+  const c = DLY.list.find(x => x.id === id); if (!c || DLY.done.includes(id)) return;
+  const v = c.max ? Math.max(DLY.prog[id] || 0, n) : (DLY.prog[id] || 0) + n;
+  if (v === (DLY.prog[id] || 0)) return;
+  DLY.prog[id] = v;
+  if (v >= c.g) {
+    DLY.done.push(id); popup(`DAILY ✓ ${c.i} ${c.n}`, '#ffd24a');
+    sfxTone('triangle', 660, 660, 0.12, 0.1); sfxTone('triangle', 880, 880, 0.25, 0.1, 0.09);
+    if (DLY.done.length === DLY.list.length) {
+      const st = dailyStreak(); st.n = st.last === DLY.day ? st.n : st.n + 1; st.last = DLY.day; LS.setItem('carrotStreak', JSON.stringify(st));
+      popup(`ALL 3 DAILIES DONE · 🔥 ${st.n}-DAY STREAK`, '#ff9a2e'); unlock('daily');
+    }
+  }
+  LS.setItem('carrotDaily', JSON.stringify({ day: DLY.day, prog: DLY.prog, done: DLY.done })); renderDaily();
+}
+function dailyLabel(l) {
+  dailyLoad();
+  for (const c of DLY.list) { const m = c.re && c.re.exec(l); if (m) daily(c.id, c.max ? +m[1] : 1); }
+}
+function renderDaily() {
+  const el = $('daily'); if (!el) return;
+  dailyLoad(); const st = dailyStreak();
+  el.innerHTML = '<div>📅 Today’s challenges' + (st.n ? ' · 🔥 ' + st.n + '-day streak' : '') + '</div>' + DLY.list.map(c => {
+    const ok = DLY.done.includes(c.id), v = Math.min(c.g, Math.round(DLY.prog[c.id] || 0));
+    return '<p class="' + (ok ? 'ok' : '') + '">' + c.i + ' ' + c.t + ' <b>' + (ok ? '✓' : v + ' / ' + c.g) + '</b></p>';
+  }).join('');
+}
 function addStyle(pts, label, color = '#ffe04a') {
   if (mode === 'menu' || mode === 'countdown') return;
-  achFromLabel(label);
+  achFromLabel(label); dailyLabel(label);
   STY.combo++; STY.comboT = COMBO_TIME; STY.pending += pts;
   const m = Math.min(5, 1 + Math.floor(STY.combo / 3) * 0.5);
   if (m > STY.mult) sfx.combo();
@@ -3563,7 +3630,7 @@ function stepLoot(dt) {
     L.g.visible = L.t > 5 || L.t * 4 % 1 > 0.35;                       // blinks for its last 5 s
     if (mode !== 'menu' && mode !== 'crash' && mode !== 'countdown' && L.pos.distanceToSquared(P.pos) < 7 * 7) {
       L.on = false; L.g.visible = false;
-      const K = LOOT_KIND[L.kind];
+      const K = LOOT_KIND[L.kind]; daily('loot');
       if (L.kind === 'storm') { sfxTone('sawtooth', 220, 880, 0.35, 0.05); sfxTone('square', 440, 1760, 0.28, 0.03, 0.09); PWR.storm = 8; WPN.heat = 0; WPN.over = false; popup('⛈ PEA STORM: 8 s, NO OVERHEAT', K.css); }
       else if (L.kind === 'shield') { sfxTone('sine', 260, 520, 0.6, 0.07); sfxTone('triangle', 520, 1040, 0.45, 0.035, 0.12); PWR.shield = 10; PWR.hitT = 1; popup('🛡 SALAD SHIELD: 10 s', K.css); }
       else { WPN.msl = Math.min(4, WPN.msl + 1); WPN.hp = Math.min(100, WPN.hp + 30); popup('LOOT: +1 CHILI · +30 HEALTH', K.css); }
@@ -3606,6 +3673,7 @@ function trackTopSpeed() {
   if (mode !== 'fly' || launchT > 0) { TOPS.peak = 0; return; }
   const kmh = P.vel.length() * 3.6;
   if (kmh > TOPS.peak) TOPS.peak = kmh;
+  if (kmh > DLY.sp + 3) { DLY.sp = kmh; daily('speed', Math.round(kmh)); }
   if (TOPS.peak > TOPS.best + 1 && kmh < TOPS.peak * 0.92) {       // announce once the peak is behind you
     TOPS.best = Math.round(TOPS.peak); TOPS.peak = 0; LS.setItem('carrotTopSpeed', String(TOPS.best));
     popup(`NEW TOP SPEED ${TOPS.best} km/h`, '#5fe6ff');
@@ -4851,7 +4919,7 @@ function physicsStep(dt) {
         g.done = true; lastCheckpoint = nextRing; nextRing++;
         onRingPass(g, nextRing - 1);
         if (g.finish || nextRing >= rings.length) {
-          finished = true;
+          finished = true; daily('finish');
           const best = !bestTime || raceTime < bestTime;
           if (best) { bestTime = raceTime; LS.setItem('carrotBest', String(bestTime)); }
           netSend({ t: 'fin', time: raceTime });
@@ -5236,7 +5304,7 @@ function cullDetail(cp) {
 function frameLoop(now) { frame(now); requestAnimationFrame(frameLoop); }
 addEventListener('resize', onResize);
 loadSettings(); applySettings();
-renderCharGrid($('chars'), $('charInfo')); renderAch();
+renderCharGrid($('chars'), $('charInfo')); renderAch(); renderDaily();
 $('vol').value = AUD.master;
 $('vol').addEventListener('input', e => { AUD.master = +e.target.value; applyAudio(); saveSettings(); });
 
@@ -5249,7 +5317,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, TOUCH, PAD, MODS, KCAM, damageSmoke, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, TOUCH, PAD, MODS, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

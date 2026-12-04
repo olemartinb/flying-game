@@ -41,6 +41,12 @@
   #ach { position: fixed; left: 50%; top: 58px; transform: translate(-50%, -12px); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none;
          background: rgba(12,20,30,.86); border: 2px solid #ffd24a; border-radius: 10px; padding: 7px 16px; color: #fff; font: 14px system-ui, sans-serif; text-align: center; z-index: 30; }
   #ach.on { opacity: 1; transform: translate(-50%, 0); }
+  #sumcard { position: fixed; left: 50%; top: 36%; transform: translate(-50%, -10px); opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none; z-index: 32;
+         background: rgba(10,18,28,.94); border: 2px solid #5fe6ff; border-radius: 12px; padding: 12px 20px 10px; color: #e8f6ff; font: 14px system-ui, sans-serif; min-width: 260px; }
+  #sumcard.on { opacity: 1; transform: translate(-50%, 0); }
+  #sumcard h3 { margin: 0 0 8px; font-size: 16px; color: #5fe6ff; text-align: center; letter-spacing: 1px; }
+  #sumcard div { display: flex; justify-content: space-between; gap: 18px; line-height: 1.7; } #sumcard b { color: #fff; }
+  #sumcard .best { color: #ffd24a; justify-content: center; font-weight: bold; }
   #ach b { color: #ffd24a; } #ach small { opacity: .75; }
   #photohint { display: none; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(10,14,20,.62); color: #e8eef5;
     font: 12px system-ui, sans-serif; padding: 7px 12px; border-radius: 10px; z-index: 30; max-width: 94vw; text-align: center; line-height: 1.9; }
@@ -187,6 +193,7 @@
   </div>
 </div>
 <div id="tune"></div>
+<div id="sumcard"></div>
 <div id="touch">
   <div id="tzone"></div><div id="tknob"><i></i></div>
   <div id="thint"></div><div id="rot">↻ Turn your phone sideways for a wider view</div>
@@ -2339,7 +2346,7 @@ addEventListener('pointerdown', () => { if (audio?.ctx.state === 'suspended') au
 
 // ---- gamepad (standard mapping). Left stick fly, right stick X yaw, RT throttle, LT brake,
 // RB/B boost, A jump/launch, Y camera, Start restart, Back tuning menu. A starts the game from the menu.
-const PAD = { prev: [], on: false };
+const PAD = { prev: [], on: false, t: -1e9 };
 function readPad() {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   let p = null; for (const q of pads) if (q && q.connected) { p = q; break; }
@@ -2348,6 +2355,7 @@ function readPad() {
   const bt = i => { const b = p.buttons[i]; return !!b && (b.pressed || b.value > 0.4); };
   const edge = i => bt(i) && !PAD.prev[i];
   if (!PAD.on && p.buttons.some(b => b.pressed)) { PAD.on = true; showMsg('Gamepad connected', 1.2); }
+  if (p.buttons.some(b => b.pressed) || p.axes.some(v => Math.abs(v) > 0.25)) PAD.t = performance.now();
   if (edge(0) && mode === 'menu') startGame();
   if (edge(3)) camMode = (camMode + 1) % 3;
   if (edge(9) && mode !== 'menu') restart();
@@ -2784,8 +2792,8 @@ const segD2 = (a, b, c) => {                 // squared distance from point c to
   _wv.subVectors(b, a); const l2 = _wv.lengthSq(); const t = l2 > 0 ? clamp(_mt.subVectors(c, a).dot(_wv) / l2, 0, 1) : 0;
   return _mt.copy(a).addScaledVector(_wv, t).distanceToSquared(c);
 };
-// touch aim assist: on a phone, a pea fired within ~3° of a rival's lead point bends onto it (steering a jet with a
-// thumb is hard enough). Off in the tuning menu; mouse and keyboard never get it.
+// aim assist: on a phone or a gamepad, a pea fired within ~3° of a rival's lead point bends onto it (steering a jet
+// with a thumb is hard enough). Off in the tuning menu; mouse and keyboard never get it.
 const _aa = new V3(), _ab = new V3();
 function assistDir(pos, dir, vel) {
   let best = 0.9985, hit = false;
@@ -2800,14 +2808,14 @@ function assistDir(pos, dir, vel) {
 }
 function firePea(pos, q, vel, mine, owner) {
   _wf.set(0, 0, -1).applyQuaternion(q); _wr.set((WPN.side = -WPN.side) * 0.55, -0.2, 0).applyQuaternion(q);
-  if (mine && FUN.aimAssist && TOUCH.on) assistDir(pos, _wf, vel);
+  if (mine && FUN.aimAssist && (TOUCH.on || (PAD.on && performance.now() - PAD.t < 1500))) assistDir(pos, _wf, vel);
   const j = 0.006, p = new V3().copy(pos).addScaledVector(_wf, 1.6).add(_wr);
   const v = new V3(_wf.x + (Math.random() - 0.5) * j, _wf.y + (Math.random() - 0.5) * j, _wf.z + (Math.random() - 0.5) * j).multiplyScalar(WCFG.peaSpeed).add(vel);
   WPN.shots.push({ p, v, life: WCFG.peaLife, mine, owner, near: false });
   if (WPN.shots.length > PEA_N) WPN.shots.shift();
   _pc.setHex(0xc8ff6a).multiplyScalar(3); sparks.emit(p, vel.x + _wf.x * 25, vel.y + _wf.y * 25, vel.z + _wf.z * 25, _pc, 0.8, 0.06);
   const d = mine ? 0 : p.distanceTo(P.pos);
-  if (d < 150) sfxTone('square', 640, 260, 0.05, 0.03 * (1 - d / 150));
+  if (d < 150) sfxTone('square', mine && PWR.storm > 0 ? 980 : 640, mine && PWR.storm > 0 ? 420 : 260, 0.05, 0.03 * (1 - d / 150));
 }
 function onMyHit(r, kind, p) {
   if (r.bot) botHit(r, kind); else netSend({ t: 'hit', to: r.id, w: kind });
@@ -2981,7 +2989,7 @@ function stepWeapons(dt, inp) {
   if (WPN.hurtT > WCFG.regenDelay && WPN.hp < 100 && mode !== 'crash') WPN.hp = Math.min(100, WPN.hp + WCFG.hpRegen * dt);
   WPN.heat = Math.max(0, WPN.heat - WCFG.peaCool * dt);
   if (WPN.over && WPN.heat < 0.35) WPN.over = false;
-  if (PWR.storm > 0 && (PWR.storm -= dt) <= 0) { PWR.storm = 0; showMsg('Pea storm over', 0.9); }
+  if (PWR.storm > 0 && (PWR.storm -= dt) <= 0) { PWR.storm = 0; showMsg('Pea storm over', 0.9); sfxTone('sawtooth', 700, 180, 0.3, 0.04); }
   if (PWR.shield > 0 && (PWR.shield -= dt) <= 0) { PWR.shield = 0; showMsg('Shield down', 0.9); sfxTone('sine', 900, 300, 0.25, 0.05); }
   const armed = mode === 'fly' && launchT <= 0;
   WPN.firing = armed && inp.fire && !WPN.over;
@@ -3233,10 +3241,12 @@ function removeBot(b) {
   if (WPN.lock === b.id) { WPN.lock = 0; WPN.lockT = 0; }
 }
 function setBots(on) {
+  const carded = !on && BOTS.on && sessionCard();
   BOTS.on = on; BOTS.wave = 1; BOTS.breakT = 0;
+  BOTS.ses = on ? { t: performance.now(), k: 0, ace: 0, boss: 0, gold: 0, w: 0, s0: WPN.nShot || 0, h0: WPN.nHit || 0, st: 0 } : null;
   if (!on) { while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]); clearLoot(); dropRunner(); } else { assignAces(); waveStats(); }
   const n = waveSize();
-  showMsg(on ? `WAVE 1: ${n} sparring bot${n > 1 ? 's' : ''} incoming!\n${TOUCH.on ? 'Tap 🤖' : 'B'} sends them home` : 'Bots sent home', 1.8);
+  showMsg(on ? `WAVE 1: ${n} sparring bot${n > 1 ? 's' : ''} incoming!\n${TOUCH.on ? 'Tap 🤖' : 'B'} sends them home` : carded ? '' : 'Bots sent home', 1.8);
   document.querySelector('#tsmall [data-a=bots]')?.classList.toggle('on', on);
 }
 function botWaypoint(b) {          // patrol: somewhere high over the city, not far from you
@@ -3348,6 +3358,7 @@ function botDown(b, byMe, kind) {
   if (byMe) {
     WPN.kills++; addStyle(b.boss ? 3000 : b.ace ? 1500 : 400, (b.boss ? 'BOSS DOWN: ' : b.ace ? 'ACE DOWN: ' : 'SHOT DOWN ') + nm, b.ace || b.boss ? '#ffd24a' : '#ff5a3a'); sfx.trick();
     if (WPN.kills >= 3) unlock('ace'); if (b.ace) unlock('acebot'); if (b.boss) unlock('boss'); onKill();
+    const S = BOTS.ses; if (S) { S.k++; if (b.boss) S.boss++; else if (b.ace) S.ace++; if (b.runner) S.gold++; S.st = Math.max(S.st, KS.streak); }
     if (b.id === NEM.id) revenge(nm);
     killBonus(b.pos);
     if (b.boss) { ['storm', 'shield', 'supply'].forEach((k, j) => dropLoot(b.pos.clone().add(_jt.set((j - 1) * 9, 2, 0)), k)); burst(b.pos, 160, 40, FIRE, 0.9, 1.8); boom(1); kick(0.5); }
@@ -3417,6 +3428,22 @@ function stepBot(b, dt, hunting) {
   if (A.lockT > WCFG.lockTime * 1.6 && A.mslT <= 0) botMissile(b);
   if (hitsWorld(b.pos, 1.2)) botDown(b, false);
 }
+// a card with how the sparring went, shown for a few seconds when the bots go home
+let sumT = 0;
+function sessionCard() {
+  const S = BOTS.ses; if (!S || (!S.k && !S.w)) return false;
+  const fired = (WPN.nShot || 0) - S.s0, hit = (WPN.nHit || 0) - S.h0, secs = Math.round((performance.now() - S.t) / 1000);
+  const best = +(LS.getItem('carrotBotKills') || 0), nb = S.k > best;
+  if (nb) LS.setItem('carrotBotKills', String(S.k));
+  const row = (a, b) => `<div><span>${a}</span><b>${b}</b></div>`;
+  $('sumcard').innerHTML = '<h3>🤖 SPARRING SESSION</h3>' + row('Waves cleared', S.w) + row('Bots shot down', S.k) +
+    (S.ace || S.boss || S.gold ? row('Aces · bosses · golden', `${S.ace} · ${S.boss} · ${S.gold}`) : '') +
+    (fired ? row('Accuracy', `${Math.round(100 * hit / fired)}% (${hit}/${fired})`) : '') +
+    row('Best streak', S.st) + row('Time', `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`) +
+    `<div class="best">${nb ? (best ? 'NEW BEST SESSION!' : 'First session logged') : 'Best session: ' + best + ' kills'}</div>`;
+  $('sumcard').classList.add('on'); clearTimeout(sumT); sumT = setTimeout(() => $('sumcard').classList.remove('on'), 6500);
+  return true;
+}
 function waveStats() { BOTS.s0 = WPN.nShot || 0; BOTS.h0 = WPN.nHit || 0; BOTS.hurt = false; }
 function waveCleared() {
   const w = BOTS.wave, fired = (WPN.nShot || 0) - (BOTS.s0 || 0), hit = (WPN.nHit || 0) - (BOTS.h0 || 0);
@@ -3426,6 +3453,7 @@ function waveCleared() {
     if (pct >= 40) addStyle(10 * pct, 'SHARPSHOOTER', '#8dff3a');
   }
   addStyle(250 * w, `WAVE ${w} CLEARED`, '#5fe6ff'); sfx.ring(Math.min(9, w + 3));
+  if (BOTS.ses) BOTS.ses.w++;
   if (!BOTS.hurt) { addStyle(150 * w, 'FLAWLESS: NOT A SCRATCH', '#bff4ff'); if (w >= 3) unlock('flawless'); }
   if (w > BOTS.best) { BOTS.best = w; LS.setItem('carrotWave', String(w)); if (w > 1) popup(`NEW BEST: WAVE ${w}`, '#5fe6ff'); }
   if (w >= 5) unlock('wave5');
@@ -3487,8 +3515,8 @@ function stepLoot(dt) {
     if (mode !== 'menu' && mode !== 'crash' && mode !== 'countdown' && L.pos.distanceToSquared(P.pos) < 7 * 7) {
       L.on = false; L.g.visible = false;
       const K = LOOT_KIND[L.kind];
-      if (L.kind === 'storm') { PWR.storm = 8; WPN.heat = 0; WPN.over = false; popup('⛈ PEA STORM: 8 s, NO OVERHEAT', K.css); }
-      else if (L.kind === 'shield') { PWR.shield = 10; PWR.hitT = 1; popup('🛡 SALAD SHIELD: 10 s', K.css); }
+      if (L.kind === 'storm') { sfxTone('sawtooth', 220, 880, 0.35, 0.05); sfxTone('square', 440, 1760, 0.28, 0.03, 0.09); PWR.storm = 8; WPN.heat = 0; WPN.over = false; popup('⛈ PEA STORM: 8 s, NO OVERHEAT', K.css); }
+      else if (L.kind === 'shield') { sfxTone('sine', 260, 520, 0.6, 0.07); sfxTone('triangle', 520, 1040, 0.45, 0.035, 0.12); PWR.shield = 10; PWR.hitT = 1; popup('🛡 SALAD SHIELD: 10 s', K.css); }
       else { WPN.msl = Math.min(4, WPN.msl + 1); WPN.hp = Math.min(100, WPN.hp + 30); popup('LOOT: +1 CHILI · +30 HEALTH', K.css); }
       sfx.combo();
       burst(L.pos, 50, 14, [K.col, 0xffe04a, 0xffffff], 0.5, 0.9, 2.5);
@@ -4141,7 +4169,7 @@ const RANGES = {
 };
 const NICE = { tod: 'Time of day', sfx: 'Effects', quality: 'Resolution scale', fovBase: 'Field of view', fovSpeed: 'FOV widening w/ speed', camDist: 'Camera distance',
   slowmo: 'Bullet time on close calls', ghost: 'Ghost of best run', thermal: 'Thermal strength', sling: 'Slingshot boost (m/s)', bounce: 'Mushroom bounciness',
-  groundEffect: 'Ground-effect cushion', turbulence: 'Rough air near buildings', draft: 'Slipstream behind players', traffic: 'Traffic', autoRes: 'Auto resolution (keeps it smooth)', rain: 'Rain (K)', people: 'People on the sidewalks', pigeons: 'Pigeons in the park', hop: 'Rooftop Hop beacons', fireworks: 'Fireworks at night', wind: 'Wind speed (m/s)', windDir: 'Wind blows toward (deg, 0 = along the course)', gusts: 'Gustiness', canyonWind: 'Wind funnelling down streets', filmic: 'Filmic colour (tone mapping)', timeScale: 'Game speed', bots: 'Sparring bots when on (B)', botSkill: 'Bot skill', aimAssist: 'Aim assist on touch screens', pauseInMenu: 'Pause while this menu is open', maxSink: 'Max sink rate to land (m/s)', maxSpeed: 'Max speed to land (m/s)',
+  groundEffect: 'Ground-effect cushion', turbulence: 'Rough air near buildings', draft: 'Slipstream behind players', traffic: 'Traffic', autoRes: 'Auto resolution (keeps it smooth)', rain: 'Rain (K)', people: 'People on the sidewalks', pigeons: 'Pigeons in the park', hop: 'Rooftop Hop beacons', fireworks: 'Fireworks at night', wind: 'Wind speed (m/s)', windDir: 'Wind blows toward (deg, 0 = along the course)', gusts: 'Gustiness', canyonWind: 'Wind funnelling down streets', filmic: 'Filmic colour (tone mapping)', timeScale: 'Game speed', bots: 'Sparring bots when on (B)', botSkill: 'Bot skill', aimAssist: 'Aim assist (touch and gamepad)', pauseInMenu: 'Pause while this menu is open', maxSink: 'Max sink rate to land (m/s)', maxSpeed: 'Max speed to land (m/s)',
   minUp: 'Launch speed, tap (m/s)', maxUp: 'Launch speed, full charge (m/s)', chargeTime: 'Charge time (s)' };
 const nice = k => NICE[k] || k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 const fmtNum = v => Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 1 ? v.toFixed(2) : v.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
@@ -5153,7 +5181,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, TOUCH, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, TOUCH, PAD, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

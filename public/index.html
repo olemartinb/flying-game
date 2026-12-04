@@ -193,7 +193,7 @@
     <b>W</b> throttle up &nbsp; <b>S</b> air brake<br>
     <b>A / D</b> rudder (yaw) &nbsp; <b>SHIFT</b> boost &nbsp; <b>SPACE</b> barrel roll<br>
     <b>CLICK / F</b> pea cannon &nbsp; <b>E / RIGHT-CLICK</b> chili missile<br>
-    <b>X</b> popcorn flares &nbsp; <b>L</b> top-speed board &nbsp; <b>B</b> sparring bots (clear a wave: <b>1 2 3</b> picks a perk; kill streaks of 3, 5 and 8 pay out)<br>
+    <b>X</b> popcorn flares &nbsp; <b>L</b> top-speed board &nbsp; <b>B</b> sparring bots (clear a wave: <b>1 2 3</b> picks a perk; kill streaks of 3, 5, 6 and 8 pay out; a pink crate calls a wingman)<br>
     <b>C</b> camera &nbsp; <b>I</b> invert pitch &nbsp; <b>R</b> restart<br>
     <b>G</b> start a race for everyone (3-2-1)<br>
     <b>Land:</b> slow down (S) and touch down gently<br>
@@ -2612,7 +2612,7 @@ function musicHeat() {
   if (mode !== 'fly' && mode !== 'crash') return 0;
   if (WPN.warn > 0 || WPN.lockedT > 0 || MUS.boss) return 1;
   let near = 1e12;
-  for (const r of NET.remotes.values()) if (r.ready && !r.dead && r.m === 'fly') near = Math.min(near, r.pos.distanceToSquared(P.pos));
+  for (const r of NET.remotes.values()) if (r.ready && !r.dead && r.m === 'fly' && !r.ally) near = Math.min(near, r.pos.distanceToSquared(P.pos));
   return clamp(1.4 - Math.sqrt(near) / 1000, 0, 0.85);
 }
 function startMusic() {
@@ -2682,7 +2682,7 @@ const ACH = [
   ['photo', '📷', 'Paparazzi', 'Snap a photo in photo mode (P)'],
   ['train', '🚝', 'Train Surfer', 'Land on the roof of the sky train'], ['commuter', '🎫', 'Commuter', 'Ride the sky train for a whole minute'],
   ['mindgap', '🚧', 'Mind the Gap', 'Get hit by the sky train'], ['balloon', '🎈', 'Balloon Hopper', 'Bounce across 3 hot-air balloons in a row'],
-  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['daily', '📅', 'Daily Grind', 'Finish all three daily challenges in one day'], ['wave10', '🛸', 'Bot Slayer', 'Clear wave 10 of the sparring bots'], ['rolldodge', '🌀', 'Rolled With It', 'Barrel-roll out of a chili missile'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['perks', '🧬', 'Fully Loaded', 'Max out every perk in one bot session'], ['popper', '💣', 'Turnip Popper', 'Pop a Boom Turnip before it reaches you'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['goldrush', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
+  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['daily', '📅', 'Daily Grind', 'Finish all three daily challenges in one day'], ['wave10', '🛸', 'Bot Slayer', 'Clear wave 10 of the sparring bots'], ['rolldodge', '🌀', 'Rolled With It', 'Barrel-roll out of a chili missile'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['perks', '🧬', 'Fully Loaded', 'Max out every perk in one bot session'], ['popper', '💣', 'Turnip Popper', 'Pop a Boom Turnip before it reaches you'], ['wingman', '📻', 'Two\u2019s Company', 'Your wingman splashes 3 bots on one call'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['goldrush', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
 ];
 const ACH_GOT = new Set((() => { try { return JSON.parse(LS.getItem('carrotAch') || '[]'); } catch { return []; } })());
 let achT = 0;
@@ -2986,6 +2986,7 @@ function onKill() {
 function streakReward(n) {
   if (n === 3) { WPN.msl = Math.min(mslMax(), WPN.msl + 1); WPN.mslT = 0; popup('🌶 STREAK 3: CHILI RELOADED', '#ff7a3a'); sfxTone('square', 660, 1320, 0.12, 0.05); }
   else if (n === 5 || (n > 8 && n % 4 === 0)) { PWR.storm = Math.max(PWR.storm, 5); WPN.heat = 0; WPN.over = false; popup(`⛈ STREAK ${n}: PEA STORM 5 s`, '#ffe04a'); sfxTone('sawtooth', 220, 880, 0.35, 0.05); }
+  else if (n === 6) callWing();
   else if (n === 8) { PWR.shield = Math.max(PWR.shield, 6); PWR.hitT = 1; popup('🛡 STREAK 8: SALAD SHIELD 6 s', '#5fe6ff'); sfxTone('sine', 260, 520, 0.6, 0.07); }
 }
 const meId = () => NET.id ?? -1e6;          // who I am in missile targeting (offline too: bots aim chilis at me)
@@ -3014,7 +3015,7 @@ const _aa = new V3(), _ab = new V3();
 function assistDir(pos, dir, vel) {
   let best = 0.9985, hit = false;
   for (const r of NET.remotes.values()) {
-    if (!r.ready || r.m !== 'fly' || r.dead) continue;
+    if (!r.ready || r.m !== 'fly' || r.dead || r.ally) continue;
     _aa.copy(r.pos).sub(pos); const d = _aa.length(); if (d > 550 || d < 8) continue;
     const t = d / WCFG.peaSpeed; _aa.addScaledVector(r.vel, t).addScaledVector(vel, -t);
     const L = _aa.length(), c = _aa.dot(dir) / L;
@@ -3028,7 +3029,7 @@ function firePea(pos, q, vel, mine, owner) {
   if (mine && FUN.aimAssist && (TOUCH.on || (PAD.on && performance.now() - PAD.t < 1500))) assistDir(pos, _wf, vel);
   const j = 0.006, p = new V3().copy(pos).addScaledVector(_wf, 1.6).add(_wr);
   const v = new V3(_wf.x + (Math.random() - 0.5) * j, _wf.y + (Math.random() - 0.5) * j, _wf.z + (Math.random() - 0.5) * j).multiplyScalar(WCFG.peaSpeed).add(vel);
-  WPN.shots.push({ p, v, life: WCFG.peaLife, mine, owner, near: false });
+  WPN.shots.push({ p, v, life: WCFG.peaLife, mine, owner, near: false, ally: !mine && !!WING.b && owner === WING.b.id });
   if (WPN.shots.length > PEA_N) WPN.shots.shift();
   _pc.setHex(0xc8ff6a).multiplyScalar(3); sparks.emit(p, vel.x + _wf.x * 25, vel.y + _wf.y * 25, vel.z + _wf.z * 25, _pc, 0.8, 0.06);
   const d = mine ? 0 : p.distanceTo(P.pos);
@@ -3180,11 +3181,12 @@ function stepShots(dt) {
     let dead = s.life <= 0;
     if (!dead && s.mine) {                                   // only your own peas can hurt anyone
       for (const r of NET.remotes.values()) {
-        if (!r.ready || r.m === 'menu' || r.m === 'crash') continue;
+        if (!r.ready || r.m === 'menu' || r.m === 'crash' || r.ally) continue;
         const hr = r.boss ? 4.6 : WCFG.peaR;                     // a boss is a much bigger target
         if (segD2(_w0, s.p, r.pos) < hr * hr) { onMyHit(r, 'pea', s.p); dead = true; break; }
       }
-    } else if (!dead && s.owner < 0 && mode === 'fly' && segD2(_w0, s.p, P.pos) < WCFG.peaR * WCFG.peaR) { takeHit(s.owner, 'pea'); dead = true; }   // a bot's pea: decided here
+    } else if (!dead && s.ally) { if (wingShot(_w0, s.p)) dead = true; }
+    else if (!dead && s.owner < 0 && mode === 'fly' && segD2(_w0, s.p, P.pos) < WCFG.peaR * WCFG.peaR) { takeHit(s.owner, 'pea'); dead = true; }   // a bot's pea: decided here
     else if (!dead && !s.near && mode !== 'crash' && segD2(_w0, s.p, P.pos) < 36) { s.near = true; sfxNoise(0.07, 0.14, 'highpass', 3200, 2200); nearMiss(); }
     if (!dead && (s.p.y < groundHeightAt(s.p) || (((i + WPN.step) & 1) === 0 && hitsWorld(s.p, 0.15)))) {
       dead = true; _pc.setHex(0x8dff3a).multiplyScalar(1.5); for (let k = 0; k < 3; k++) sparks.emit(s.p, (Math.random() - 0.5) * 6, Math.random() * 4, (Math.random() - 0.5) * 6, _pc, 0.4, 0.35);
@@ -3197,7 +3199,7 @@ function updateLock(dt, armed) {
   if (armed) {
     _wf.set(0, 0, -1).applyQuaternion(P.q);
     for (const r of NET.remotes.values()) {
-      if (!r.ready || r.m === 'menu' || r.m === 'crash') continue;
+      if (!r.ready || r.m === 'menu' || r.m === 'crash' || r.ally) continue;
       _mt.copy(r.pos).sub(P.pos); const d = _mt.length(); if (d > WCFG.lockRange || d < 15) continue;
       const dot = _mt.dot(_wf) / d; if (dot > bestDot) { bestDot = dot; best = r.id; }
     }
@@ -3325,6 +3327,9 @@ const CHATTER = {
   loss: ['Man down! Get that carrot!', 'They got one! Tighten up!', 'Avenge the salad!', 'Okay, now I\u2019m steamed.', 'That one had a family. Of croutons.', 'Somebody get on its tail!'],
   flee: ['I\u2019m wilting! Breaking off!', 'Nope. Nope. Nope.', 'Heading to the compost heap for repairs!', 'Mayday! Mayday! Mayo!', 'Too hot! Too hot!'],
   rage: ['NOW I\u2019M STEAMED!', 'You\u2019ve bruised my produce!', 'No more Mr. Nice Veg!', 'Prepare to be pickled!'],
+  wing: ['On your wing, carrot!', 'Two of us now. Let\u2019s cook.', 'Wingman checking in!', 'I\u2019ve got your six!'],
+  splash: ['Splash one!', 'Scratch one veggie!', 'Got him! You owe me a smoothie.', 'Tossed!'],
+  rtb: ['Low on peas, heading home!', 'Good hunting, carrot!', 'Bingo fuel. See you out there!'],
   ram: ['Here I come, salad!', 'Boom boom BOOM!', 'Hold still, this won’t hurt. Much.', 'Tick tock, carrot!'],
   wave: ['Fresh batch coming in hot!', 'Organic and dangerous!', 'Stay frosty, greens.', 'We\u2019re on a roll. A spring roll.', 'Target the orange one!'],
 };
@@ -3332,7 +3337,7 @@ const CHAT = { t: 0 };
 function chat(b, kind, force) {
   if (!b || (!force && CHAT.t > 0)) return;
   const L = CHATTER[kind]; CHAT.t = 5;
-  feed(who(b.name, b.boss ? '#ff5a3a' : '#ffa040') + ` <i style="color:#e8e8e8">“${esc(L[(Math.random() * L.length) | 0])}”</i>`);
+  feed(who(b.name, b.ally ? WING_CSS : b.boss ? '#ff5a3a' : '#ffa040') + ` <i style="color:#e8e8e8">“${esc(L[(Math.random() * L.length) | 0])}”</i>`);
 }
 // ---- red arcs round the crosshair point at whoever just hit you; arrows on the screen edge point at rivals that are
 // off screen (bots orange, players cyan, a chili missile coming for you red), nearest 8 within 1.8 km, with distance
@@ -3396,7 +3401,7 @@ function drawIndicators(dt) {
   for (const r of NET.remotes.values()) {
     if (!r.ready || r.dead || r.m === 'crash') continue;
     const d2 = r.pos.distanceToSquared(P.pos), nem = r.id === NEM.id;
-    if (d2 < 1800 * 1800 || nem) items.push({ d2: nem ? Math.min(d2, 1) : d2, dist: Math.sqrt(d2), p: r.pos, col: nem ? '#ff4a6a' : r.ram ? '#c070ff' : r.runner ? '#ffd24a' : r.bot ? '#ffa040' : '#5fe6ff', lk: r.id === WPN.lock, nem });
+    if (d2 < 1800 * 1800 || nem) items.push({ d2: nem ? Math.min(d2, 1) : d2, dist: Math.sqrt(d2), p: r.pos, col: nem ? '#ff4a6a' : r.ally ? WING_CSS : r.ram ? '#c070ff' : r.runner ? '#ffd24a' : r.bot ? '#ffa040' : '#5fe6ff', lk: r.id === WPN.lock, nem });
   }
   for (const m of WPN.missiles) if (m.to && m.to === me) items.push({ d2: 0, p: m.p, col: '#ff3a2a', msl: true });
   for (const L of LOOT.items) if (L.on) { const d2 = L.pos.distanceToSquared(P.pos); if (d2 < 1800 * 1800) items.push({ d2, p: L.pos, col: LOOT_KIND[L.kind].css }); }
@@ -3522,6 +3527,105 @@ function stepRammer(dt, hunting) {
   }
   if ((R.ai.life -= dt) <= 0) { popup('THE BOOM TURNIP FIZZLED OUT', '#a080c0'); burst(R.pos, 40, 14, [0xc070ff], 0.4, 0.8); dropRammer(); }
 }
+// ---- wingman: a pink radio crate (or a 6-kill streak) calls a friendly bot onto your right wing for 30 s. It flies
+// formation when nothing's about and hunts the nearest bot when you're in a fight (a Boom Turnip near you first), its
+// peas pass through you, it never chases the golden runner, and it hits for a bit over half what you do. Its kills
+// pay you WINGMAN SPLASHED. When the time's up it peels off and climbs away.
+const WING = { b: null, t: 0, tgt: null, tgtT: 0, k: 0 };
+const WING_CSS = '#ff9ad8';
+function callWing() {
+  if (!BOTS.on) return;
+  if (WING.b && !WING.b.leave) { WING.t = Math.max(WING.t, 30); popup('📻 WINGMAN STAYS ON: 30 s', WING_CSS); return; }
+  if (WING.b) dropWing();
+  const b = newBot('📻 '); b.ally = true;
+  const M = b.C.mats; M.cape.color.setHex(0xff6ac8); M.cape.emissive?.setHex(0x300818);
+  _jv.set(0, 0, -1).applyQuaternion(P.q); _jl.set(1, 0, 0).applyQuaternion(P.q);
+  b.pos.copy(P.pos).addScaledVector(_jl, 30).addScaledVector(_jv, -45); b.pos.y = Math.max(b.pos.y + 8, groundHeightAt(b.pos) + 40);
+  for (let k = 0; k < 12 && hitsWorld(b.pos, 10); k++) b.pos.y += 30;
+  b.q.copy(P.q); b.vel.copy(P.vel); if (b.vel.length() < 55) b.vel.copy(_jv).multiplyScalar(60);
+  b.prev.copy(b.vel); b.acc.set(0, 0, 0);
+  b.F.omega.set(0, 0, 0); b.F.throttle = 1; b.F.boost = 1;
+  b.hp = 100; b.m = 'fly'; b.ready = true; b.fi = false; b.dead = false;
+  Object.assign(b.ai, { think: 0, avoid: 0, evade: 0, cool: 0, heat: 0, over: false, hurt: 9, gh: 0, jT: 0, smoke: 0, form: 0 });
+  WING.b = b; WING.t = 30; WING.k = 0; WING.tgt = null; WING.tgtT = 0;
+  popup('📻 WINGMAN ' + b.base.toUpperCase() + ': 30 s ON YOUR WING', WING_CSS); chat(b, 'wing', true);
+  sfxTone('square', 880, 1320, 0.08, 0.04); sfxTone('square', 1320, 1320, 0.08, 0.04, 0.1);
+  burst(b.pos, 40, 12, [0xff9ad8, 0xffffff], 0.5, 0.8);
+  if (BOTS.ses) BOTS.ses.wc = (BOTS.ses.wc || 0) + 1;
+}
+function dropWing(crashed) {
+  const W = WING.b; if (!W) return;
+  WING.b = null; WING.tgt = null;
+  if (crashed) { burst(W.pos, 80, 24, FIRE, 0.6, 1.2); boom(0.4 * clamp(1 - W.pos.distanceTo(P.pos) / 400, 0.05, 1)); popup('📻 WINGMAN WENT DOWN', '#ff9a5a'); }
+  removeRemote(W.id);
+}
+// the bot it should be shooting: a Boom Turnip closing on you, else the nearest fighting bot within 900 m of you
+function wingTarget(W) {
+  const R = BOTS.ram;
+  if (R && R.ready && R.m === 'fly' && R.pos.distanceTo(P.pos) < 500) return R;
+  let best = null, bd = 1e12;
+  for (const b of BOTS.list) {
+    if (!b.ready || b.m !== 'fly' || b.dead || b.pos.distanceToSquared(P.pos) > 900 * 900) continue;
+    const d = b.pos.distanceToSquared(W.pos); if (d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+function stepWing(dt, hunting) {
+  const W = WING.b; if (!W) return;
+  if (!BOTS.on) { dropWing(); return; }
+  const A = W.ai, F = W.F;
+  A.think -= dt; A.avoid -= dt; A.evade -= dt;
+  if (A.think <= 0) { A.think = 0.1; botSense(W); }
+  if ((WING.t -= dt) <= 0 && !W.leave) { W.leave = 3.5; popup('📻 WINGMAN ' + W.base.toUpperCase() + ' HEADING HOME', WING_CSS); chat(W, 'rtb', true); }
+  if (W.leave && (W.leave -= dt) <= 0) { burst(W.pos, 30, 10, [0xff9ad8, 0xffffff], 0.4, 0.7); dropWing(); return; }
+  if ((WING.tgtT -= dt) <= 0) { WING.tgtT = 0.5; WING.tgt = W.leave || !hunting ? null : wingTarget(W); }
+  const T = WING.tgt && WING.tgt.ready && WING.tgt.m === 'fly' && !WING.tgt.dead ? WING.tgt : null;
+  let aiming = false, dist = 0;
+  if (A.avoid > 0) _jd.copy(A.av);
+  else if (W.leave) _jd.copy(W.pos).sub(P.pos).setY(0).normalize().setY(0.45);
+  else if (T) {
+    _jt.copy(T.pos).sub(W.pos); dist = _jt.length();
+    const tl = Math.min(1.6, dist / WCFG.peaSpeed);
+    _jd.copy(_jt).addScaledVector(T.vel, tl).addScaledVector(W.vel, -tl).normalize();
+    _jd.y += 3 * tl * tl / Math.max(dist, 1);
+    const agl = W.pos.y - A.gh; if (agl < 60) _jd.normalize().y = Math.max(_jd.y, (60 - agl) / 120);
+    aiming = true;
+  } else {                                                           // formation: off your right wing, a little back
+    _jv.set(0, 0, -1).applyQuaternion(P.q); _jl.set(1, 0, 0).applyQuaternion(P.q);
+    _jt.copy(P.pos).addScaledVector(_jl, 24).addScaledVector(_jv, -16).addScaledVector(P.vel, 0.8);
+    _jt.y = Math.max(_jt.y + 4, groundHeightAt(_jt) + (mode === 'fly' ? 25 : 90));
+    _jd.copy(_jt).sub(W.pos); dist = _jd.length();
+    if (dist < 50 && P.vel.lengthSq() > 400) _jd.normalize().multiplyScalar(dist / 50).addScaledVector(P.vel, (1 - dist / 50) / P.vel.length());
+  }
+  if (A.avoid <= 0 && (W.pos.x < CITY.x0 + 150 || W.pos.x > CITY.x1 - 150 || W.pos.z < CITY.z0 + 150 || W.pos.z > CITY.z1 - 150))
+    _jd.set((CITY.x0 + CITY.x1) / 2 - W.pos.x, 0, (CITY.z0 + CITY.z1) / 2 - W.pos.z).normalize().y = 0.1;
+  const off = botSteer(W, _jd.normalize(), aiming), sp = W.vel.length();
+  BINP.throttleUp = true;
+  BINP.brake = aiming ? dist < 110 && _jt.dot(W.vel) > 0 && sp > T.vel.length() + 10 : !W.leave && dist < 70 && sp > P.vel.length() + 8;
+  BINP.boost = !BINP.brake && F.boost > 0.2 && (W.leave || (aiming && dist > 400) || (!aiming && dist > 140) || A.avoid > 0 || sp < 45);
+  stepFlight(F, BINP, dt);
+  W.acc.copy(W.vel).sub(W.prev).multiplyScalar(1 / dt); W.prev.copy(W.vel);
+  W.th = F.throttle; W.bo = F.boosting; W.br = BINP.brake; W.l = F.lift; W.inp.pitch = BINP.pitch; W.inp.roll = BINP.roll;
+  W.fi = aiming && dist < 450 && dist > 20 && !A.over && off < 0.05;
+  A.heat = W.fi ? A.heat + WCFG.peaHeat * WCFG.peaRate * dt : Math.max(0, A.heat - WCFG.peaCool * dt);
+  if (A.heat >= 1) A.over = true; else if (A.over && A.heat < 0.3) A.over = false;
+  if (hitsWorld(W.pos, 1.2) || W.pos.y < groundHeightAt(W.pos) + 0.5) dropWing(true);
+}
+// a wingman pea that met a bot
+function wingShot(a, p) {
+  for (const r of BOTS.list) if (wingTouch(r, a, p)) return true;
+  return wingTouch(BOTS.ram, a, p);
+}
+function wingTouch(r, a, p) {
+  if (!r || !r.ready || r.m !== 'fly' || r.dead) return false;
+  const hr = r.boss ? 4.6 : WCFG.peaR; if (segD2(a, p, r.pos) >= hr * hr) return false;
+  r.hp -= WCFG.peaDmg * armorOf(r) * 0.6; r.ai.hurt = 0;
+  burst(p, 5, 7, [0xff9ad8, 0xffffff], 0.35, 0.4);
+  if (r.hp <= 0) { r.hp = 0; botDown(r, false, 'pea', true); }
+  else if (r.boss && !r.rage && r.hp < 40) enrage(r);
+  else if (!r.ram && r.ai.evade <= 0 && Math.random() < 0.06) botBreak(r, 0.9);
+  return true;
+}
 function dropRunner() { const R = BOTS.run; if (!R) return; if (WPN.lock === R.id) { WPN.lock = 0; WPN.lockT = 0; } removeRemote(R.id); BOTS.run = null; }
 function stepRunner(dt, hunting) {
   const R = BOTS.run; if (!R) return;
@@ -3539,7 +3643,7 @@ function setBots(on) {
   BOTS.on = on; BOTS.wave = 1; BOTS.breakT = 0; BOTS.mod = ''; BOTS.ramT = 0; clearPerks();
   BOTS.ses = on ? { t: performance.now(), k: 0, ace: 0, boss: 0, gold: 0, w: 0, s0: WPN.nShot || 0, h0: WPN.nHit || 0, st: 0 } : null;
   BOTS.form = null;
-  if (!on) { while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]); clearLoot(); dropRunner(); dropRammer(); } else { assignAces(); waveStats(); popup(formUp(waveSize()), '#ff9a5a'); }
+  if (!on) { while (BOTS.list.length) removeBot(BOTS.list[BOTS.list.length - 1]); clearLoot(); dropRunner(); dropRammer(); dropWing(); } else { assignAces(); waveStats(); popup(formUp(waveSize()), '#ff9a5a'); }
   const n = waveSize();
   showMsg(on ? `WAVE 1: ${n} sparring bot${n > 1 ? 's' : ''} incoming!\n${TOUCH.on ? 'Tap 🤖' : 'B'} sends them home` : carded ? '' : 'Bots sent home', 1.8);
   document.querySelector('#tsmall [data-a=bots]')?.classList.toggle('on', on);
@@ -3650,7 +3754,7 @@ function botSense(b) {
     }
     if (m.bflare && d < m.bat && d > WCFG.flareSafe + 5 && A.flareT <= 0) botFlare(b);
   }
-  if (mode === 'fly' && A.evade <= 0) {
+  if (mode === 'fly' && A.evade <= 0 && !b.ally) {
     _jt.copy(b.pos).sub(P.pos); const d = _jt.length();
     _jv.set(0, 0, -1).applyQuaternion(P.q);
     if (d < 450 && _jt.dot(_jv) > 0.96 * d && Math.random() < 0.08 * sk) botBreak(b, 0.8 + Math.random() * 1.2);
@@ -3686,9 +3790,10 @@ function botHit(b, kind) {                                  // kind: 'pea' | 'ms
   }
   if (b.ai.evade <= 0 && Math.random() < (kind === 'msl' ? 1 : 0.12) * (0.5 + 0.5 * skillOf(b))) botBreak(b, 0.9 + Math.random() * 0.8);
 }
-function botDown(b, byMe, kind) {
+function botDown(b, byMe, kind, byWing) {
+  if (b.ally) { dropWing(true); return; }
   b.m = 'crash'; b.fi = false; b.dead = true; b.ai.t = 1e9; b.ai.wreck = 2.5;
-  feed(byMe ? ME_TAG() + WICON(kind) + who(b.name, b.ace || b.boss ? '#ffd24a' : '#ffa040') : who(b.name, '#ffa040') + ' 💥');
+  feed(byMe ? ME_TAG() + WICON(kind) + who(b.name, b.ace || b.boss ? '#ffd24a' : '#ffa040') : byWing && WING.b ? who(WING.b.name, WING_CSS) + WICON(kind) + who(b.name, '#ffa040') : who(b.name, '#ffa040') + ' 💥');
   // the last bot of a wave goes down in slow motion
   if (byMe && FUN.slowmo && BOTS.breakT <= 0 && BOTS.list.every(o => o.dead)) slowT = Math.max(slowT, 1.1);
   b.F.omega.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(9);
@@ -3709,6 +3814,13 @@ function botDown(b, byMe, kind) {
     else if (b.ram) { addStyle(500, 'TURNIP POPPED', '#c070ff'); unlock('popper'); if (BOTS.ses) BOTS.ses.pop = (BOTS.ses.pop || 0) + 1; burst(b.pos, 70, 22, [0xc070ff, 0xffffff], 0.5, 1); }
     else if (b.runner) { addStyle(1200, 'GOLDEN RUNNER CAUGHT', '#ffd24a'); unlock('goldrush'); dropLoot(b.pos, Math.random() < 0.5 ? 'storm' : 'shield'); burst(b.pos, 90, 26, [0xffd24a, 0xfff0a0, 0xffffff], 0.6, 1.2); }
     else if (b.ace || BOTS.mod === 'loot' || Math.random() < 0.5) dropLoot(b.pos, lootKind());
+  }
+  else if (byWing) {
+    WING.k++; addStyle(b.boss ? 1000 : b.ace ? 500 : b.ram ? 300 : 150, 'WINGMAN SPLASHED ' + nm, WING_CSS);
+    if (BOTS.ses) BOTS.ses.wk = (BOTS.ses.wk || 0) + 1;
+    if (WING.k >= 3) unlock('wingman');
+    if (WING.b && Math.random() < 0.5) chat(WING.b, 'splash');
+    if (b.ace || b.boss || Math.random() < 0.25) dropLoot(b.pos, lootKind());
   }
   else if (mode === 'fly' && b.pos.distanceTo(P.pos) < 600) addStyle(200, 'OUTFLEW ' + nm, '#ffb04a');
 }
@@ -3791,6 +3903,7 @@ function sessionCard() {
   $('sumcard').innerHTML = '<h3>🤖 SPARRING SESSION</h3>' + row('Waves cleared', S.w) + row('Bots shot down', S.k) +
     (S.ace || S.boss || S.gold ? row('Aces · bosses · golden', `${S.ace} · ${S.boss} · ${S.gold}`) : '') +
     (S.pop ? row('Boom Turnips popped', S.pop) : '') +
+    (S.wc ? row('Wingman calls · kills', `${S.wc} · ${S.wk || 0}`) : '') +
     (fired ? row('Accuracy', `${Math.round(100 * hit / fired)}% (${hit}/${fired})`) : '') +
     row('Best streak', S.st) +
     (Object.keys(PERK.lv).length ? row('Perks', Object.keys(PERK.lv).map(k => PERKS[k].i + roman(PERK.lv[k])).join(' ')) : '') + row('Time', `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`) +
@@ -3842,6 +3955,7 @@ const LOOT_KIND = {
   supply: { col: 0x7dff8a, can: 0xff6a3a, css: '#7dff8a' },
   storm:  { col: 0xffd23a, can: 0xffb020, css: '#ffd23a' },
   shield: { col: 0x5fe6ff, can: 0x2a9cff, css: '#5fe6ff' },
+  wing:   { col: 0xff9ad8, can: 0xff4ab0, css: '#ff9ad8' },
 };
 {
   const crateG = new THREE.BoxGeometry(1.6, 1.6, 1.6), crateM = new THREE.MeshLambertMaterial({ color: 0xb07a3a, emissive: 0x2a1606 });
@@ -3862,7 +3976,7 @@ function dropLoot(p, kind = 'supply') {
   Object.assign(L, { on: true, landed: false, t: 30, kind }); L.pos.copy(p); L.can.visible = true; L.g.visible = true; L.g.rotation.set(0, 0, 0);
   L.can.material = LOOT_KIND[kind].canM; L.glow.material = LOOT_KIND[kind].glowM;
 }
-const lootKind = () => { const r = Math.random(); return r < 0.5 ? 'supply' : r < 0.75 ? 'storm' : 'shield'; };
+const lootKind = () => { const r = Math.random(); return r < 0.45 ? 'supply' : r < 0.67 ? 'storm' : r < 0.89 || WING.b ? 'shield' : 'wing'; };
 function clearLoot() { for (const L of LOOT.items) { L.on = false; L.g.visible = false; } }
 function stepLoot(dt) {
   for (const L of LOOT.items) {
@@ -3880,6 +3994,7 @@ function stepLoot(dt) {
       L.on = false; L.g.visible = false;
       const K = LOOT_KIND[L.kind]; daily('loot');
       if (L.kind === 'storm') { sfxTone('sawtooth', 220, 880, 0.35, 0.05); sfxTone('square', 440, 1760, 0.28, 0.03, 0.09); PWR.storm = 8; WPN.heat = 0; WPN.over = false; popup('⛈ PEA STORM: 8 s, NO OVERHEAT', K.css); }
+      else if (L.kind === 'wing') callWing();
       else if (L.kind === 'shield') { sfxTone('sine', 260, 520, 0.6, 0.07); sfxTone('triangle', 520, 1040, 0.45, 0.035, 0.12); PWR.shield = 10; PWR.hitT = 1; popup('🛡 SALAD SHIELD: 10 s', K.css); }
       else { WPN.msl = Math.min(4, WPN.msl + 1); WPN.hp = Math.min(100, WPN.hp + 30); popup('LOOT: +1 CHILI · +30 HEALTH', K.css); }
       sfx.combo();
@@ -3920,6 +4035,7 @@ function stepBots(dt) {
   stepRunner(dt, hunting);
   if (BOTS.ramT > 0 && (BOTS.ramT -= dt) <= 0) spawnRammer();
   stepRammer(dt, hunting);
+  stepWing(dt, hunting);
 }
 
 // ---- top speed: your best (this device) and the server's all-time board
@@ -5575,7 +5691,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, chat, CHAT, FEED, AUDIO: () => audio, AWAY, spawnRammer, PERK, PERKS, offerPerks, takePerk, perk, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, chat, CHAT, FEED, AUDIO: () => audio, AWAY, spawnRammer, WING, callWing, LOOT, dropLoot, PERK, PERKS, offerPerks, takePerk, perk, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

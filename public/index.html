@@ -215,6 +215,11 @@
   <div id="join">Connecting…</div>
 </div></div>
 
+<script>
+  // tilt steering (and fullscreen on some phones) only works on https; a public plain-http visit hops over first
+  if (location.protocol === 'http:' && !/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[)/.test(location.hostname) && !/\.(local|localhost|test)$/.test(location.hostname))
+    location.replace('https://' + location.host + location.pathname + location.search + location.hash);
+</script>
 <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.170.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/" } }</script>
 <script type="module">
 /*
@@ -2294,7 +2299,7 @@ for (const b of document.querySelectorAll('#tbtns button, #tfire')) {
 $('tsmall').addEventListener('click', e => {
   const a = e.target.closest('button')?.dataset.a;
   if (a === 'restart' && mode !== 'menu') restart(); else if (a === 'cam') camMode = (camMode + 1) % 3; else if (a === 'tune') toggleTune(); else if (a === 'photo') togglePhoto();
-  else if (a === 'gyro') { GFX.gyro = !GYRO.on; saveSettings(); if (GFX.gyro) enableGyro(); else disableGyro(); }
+  else if (a === 'gyro') { GFX.gyro = !(GYRO.on && GYRO.live); GYRO.asks = 0; saveSettings(); if (GFX.gyro) enableGyro(); else disableGyro(); }
   else if (a === 'center') { GYRO.tau0 = null; showMsg('Tilt re-centred', 0.8); }
   else if (a === 'lb') showBoard();
   else if (a === 'bots' && mode !== 'menu') setBots(!BOTS.on);
@@ -2303,11 +2308,33 @@ $('tsmall').addEventListener('click', e => {
 // ---- tilt steering (phones): turn the phone like a steering wheel to bank, tilt it toward you to climb, away to dive.
 // Bank is an attitude command (the carrot banks as far as the phone does and levels out when you do), pitch is a rate
 // command like a stick. "Down" comes from the OS-fused orientation, turned into screen axes, so any grip works.
-const GYRO = { on: false, live: false, phi: 0, tau: 0, tau0: null, told: false };
+const GYRO = { on: false, live: false, phi: 0, tau: 0, tau0: null, told: false, why: '', wd: 0 };
+// tilt needs a secure page, the top window (or an iframe allowed the sensors) and, on iOS, a tap to ask. When no tilt
+// data turns up, say which of those is missing instead of quietly leaving you on the stick.
+const PUBLIC_HOST = 'flying.olemart.in';
+function gyroWhy() {
+  if (!window.isSecureContext) return `Tilt steering needs a secure page: open https://${PUBLIC_HOST}`;
+  let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
+  if (framed) return `Tilt steering is blocked in this embedded view: open ${PUBLIC_HOST} in the browser`;
+  return 'No tilt data from this browser: let it use motion sensors, or drag the stick';
+}
+// the reason, with the browser's own sensor permission checked where it can be (Chrome); iPhones can't be asked, so
+// a refusal there gets the iPhone advice
+function gyroDiagnose() {
+  const base = gyroWhy();
+  if (!base.startsWith('No tilt data') || !navigator.permissions?.query) return Promise.resolve(base);
+  return Promise.all(['accelerometer', 'gyroscope'].map(n => navigator.permissions.query({ name: n }).then(r => r.state, () => '?')))
+    .then(st => st.includes('denied') ? 'Motion sensors are blocked for this site: allow them in the browser’s site settings, then tap 📱' : base, () => base);
+}
+const gyroSay = w => { GYRO.why = w; showMsg(w, 4.5); };
+function gyroWatch() {
+  clearTimeout(GYRO.wd);
+  GYRO.wd = setTimeout(() => { if (GYRO.on && !GYRO.live) gyroDiagnose().then(gyroSay); }, 2000);
+}
 const scrAngle = () => (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (+window.orientation || 0);
 addEventListener('deviceorientation', e => {
   if (e.beta == null || e.gamma == null) return;
-  GYRO.live = true;
+  if (!GYRO.live) { GYRO.live = true; GYRO.why = ''; clearTimeout(GYRO.wd); }
   const b = e.beta * PI / 180, g = e.gamma * PI / 180, th = scrAngle() * PI / 180;
   const gx = Math.cos(b) * Math.sin(g), gy = -Math.sin(b), gz = -Math.cos(b) * Math.cos(g);        // "down", device axes
   const sx = gx * Math.cos(th) - gy * Math.sin(th), sy = gx * Math.sin(th) + gy * Math.cos(th);      // "down", screen axes
@@ -2321,10 +2348,22 @@ const reCentre = () => { GYRO.tau0 = null; };
 screen.orientation?.addEventListener?.('change', reCentre); addEventListener('orientationchange', reCentre);
 function enableGyro() {
   const D = window.DeviceOrientationEvent;
-  const go = () => { GYRO.on = true; GYRO.tau0 = null; document.body.classList.add('gyro'); };
-  if (!D) { showMsg('No tilt sensor: use the stick', 2); return; }
-  if (typeof D.requestPermission === 'function') {      // iOS asks once, and only from a tap
-    D.requestPermission().then(r => r === 'granted' ? go() : showMsg('Tilt steering needs motion access (📱 to retry)', 3)).catch(() => showMsg('Tap 📱 to turn on tilt steering', 3));
+  const go = () => { GYRO.on = true; GYRO.tau0 = null; document.body.classList.add('gyro'); if (!GYRO.live) gyroWatch(); };
+  if (!D) { GYRO.why = 'No tilt sensor here: drag the stick'; showMsg(GYRO.why, 2.5); return; }
+  // iOS (and newer Chrome) ask first, and only from a tap. A refusal or a call that wasn't a tap gets two more tries,
+  // on the next taps, and a reason you can act on.
+  const askAgain = () => {
+    if (GYRO.retry) { removeEventListener('touchend', GYRO.retry); removeEventListener('click', GYRO.retry); GYRO.retry = null; }
+    if ((GYRO.asks = (GYRO.asks || 0) + 1) > 2) return;
+    const retry = GYRO.retry = () => { removeEventListener('touchend', retry); removeEventListener('click', retry); GYRO.retry = null; if (GFX.gyro !== false && !GYRO.on) enableGyro(); };
+    addEventListener('touchend', retry); addEventListener('click', retry);
+  };
+  if (typeof D.requestPermission === 'function') {
+    D.requestPermission().then(r => {
+      if (r === 'granted') { GYRO.asks = 0; go(); return; }
+      askAgain();
+      gyroDiagnose().then(w => gyroSay(w.startsWith('No tilt data') ? 'Motion access was refused: tap 📱 to ask again (iPhone: quit and reopen Safari first)' : w));
+    }).catch(() => { askAgain(); GYRO.why = gyroWhy(); showMsg('Tap the screen to turn on tilt steering', 3); });
   } else go();
 }
 function disableGyro() { GYRO.on = false; document.body.classList.remove('gyro'); showMsg('Tilt steering off: drag the stick', 1.5); }
@@ -2589,7 +2628,7 @@ const ACH = [
   ['photo', '📷', 'Paparazzi', 'Snap a photo in photo mode (P)'],
   ['train', '🚝', 'Train Surfer', 'Land on the roof of the sky train'], ['commuter', '🎫', 'Commuter', 'Ride the sky train for a whole minute'],
   ['mindgap', '🚧', 'Mind the Gap', 'Get hit by the sky train'], ['balloon', '🎈', 'Balloon Hopper', 'Bounce across 3 hot-air balloons in a row'],
-  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['daily', '📅', 'Daily Grind', 'Finish all three daily challenges in one day'], ['wave10', '🛸', 'Bot Slayer', 'Clear wave 10 of the sparring bots'], ['dodge', '🌀', 'Rolled With It', 'Barrel-roll out of a chili missile'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['golden', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
+  ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['daily', '📅', 'Daily Grind', 'Finish all three daily challenges in one day'], ['wave10', '🛸', 'Bot Slayer', 'Clear wave 10 of the sparring bots'], ['rolldodge', '🌀', 'Rolled With It', 'Barrel-roll out of a chili missile'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['goldrush', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
 ];
 const ACH_GOT = new Set((() => { try { return JSON.parse(LS.getItem('carrotAch') || '[]'); } catch { return []; } })());
 let achT = 0;
@@ -2632,7 +2671,7 @@ const DAILY = [
   { id: 'kills', i: '🎯', n: 'TEN DOWN', t: 'Shoot down 10 bots or rivals', g: 10, k: 'c', re: /^(SHOT DOWN|ACE DOWN|BOSS DOWN)/ },
   { id: 'wave', i: '🤖', n: 'WAVE 4', t: 'Clear wave 4 of the sparring bots', g: 4, k: 'c', re: /^WAVE (\d+) CLEARED/, max: true },
   { id: 'trick', i: '🎪', n: 'TRICK SHOTS', t: 'Land 3 trick kills (long shot, point blank, upside down, clutch)', g: 3, k: 'c', re: /^(LONG SHOT|POINT BLANK|UPSIDE DOWN|CLUTCH)/ },
-  { id: 'dodge', i: '🌀', n: 'ROLL DODGE', t: 'Barrel-roll out of a chili missile', g: 1, k: 'c', re: /^MISSILE DODGED/ },
+  { id: 'dodge', i: '🌀', n: 'ROLL DODGE', t: 'Barrel-roll out of a chili missile', g: 1, k: 'c', re: /^ROLL DODGE/ },
   { id: 'golden', i: '🪙', n: 'GOLD RUSH', t: 'Catch a golden runner bot', g: 1, k: 'c', re: /^GOLDEN RUNNER CAUGHT/ },
   { id: 'twist', i: '🎲', n: 'TWISTED', t: 'Beat 2 wave twists', g: 2, k: 'c', re: / BEATEN$/ },
   { id: 'flawless', i: '✨', n: 'FLAWLESS', t: 'Clear a bot wave without a scratch', g: 1, k: 'c', re: /^FLAWLESS/ },
@@ -2981,13 +3020,13 @@ function explodeMissile(m, hitId) {
   boom(0.55 * clamp(1 - m.p.distanceTo(P.pos) / 400, 0.05, 1));
   if (m.mine && hitId) { const r = NET.remotes.get(hitId); if (r) onMyHit(r, 'msl', m.p); }
   if (m.bot && hitId && hitId === meId()) takeHit(m.owner, 'msl');      // a bot's chili: decided here, like its peas
-  if (!m.mine && m.to === meId() && !hitId && mode === 'fly') { addStyle(200, m.decoy ? 'POPCORNED IT' : 'MISSILE DODGED', '#9fe8ff'); unlock('dodge'); }
+  if (!m.mine && m.to === meId() && !hitId && mode === 'fly' && !m.rolled) { addStyle(200, m.decoy ? 'POPCORNED IT' : 'MISSILE DODGED', '#9fe8ff'); unlock('dodge'); }
   m.mesh.visible = false;
 }
 // barrel-roll dodge: a chili that gets within 70 m in the first 0.4 s of a roll loses you and pops off to one side
 function dodgeMsl(m) {
   _mt.set(BR.dir * 24, -8, 6).applyQuaternion(P.q); m.decoy = P.pos.clone().add(_mt);
-  addStyle(350, 'MISSILE DODGED', '#5fe6ff'); sfx.near(); unlock('dodge');
+  m.rolled = true; addStyle(350, 'ROLL DODGE', '#5fe6ff'); sfx.near(); unlock('rolldodge');
 }
 function stepMissiles(dt) {
   const L = WPN.missiles;
@@ -3139,7 +3178,7 @@ function drawWeapons(dt) {
     TB.msl.textContent = '🌶' + WPN.msl; TB.msl.classList.toggle('off', WPN.msl === 0);
     TB.flr.classList.toggle('off', WPN.flareT > 0);
     const jl = mode === 'fly' ? 'ROLL' : 'JUMP'; if (TB.jump.textContent !== jl) TB.jump.textContent = jl;
-    $('thint').textContent = GYRO.on && GYRO.live ? '' : 'drag here to steer';
+    $('thint').textContent = GYRO.on && GYRO.live ? '' : GYRO.why ? 'tilt unavailable (📱 for why) · drag here to steer' : 'drag here to steer';
   }
   drawIndicators(dt); stepFeed(dt);
 }
@@ -3489,7 +3528,7 @@ function botDown(b, byMe, kind) {
     if (b.ai.fleeing) addStyle(250, 'NO ESCAPE', '#ffb04a');
     killBonus(b.pos);
     if (b.boss) { ['storm', 'shield', 'supply'].forEach((k, j) => dropLoot(b.pos.clone().add(_jt.set((j - 1) * 9, 2, 0)), k)); burst(b.pos, 160, 40, FIRE, 0.9, 1.8); boom(1); kick(0.5); }
-    else if (b.runner) { addStyle(1200, 'GOLDEN RUNNER CAUGHT', '#ffd24a'); unlock('golden'); dropLoot(b.pos, Math.random() < 0.5 ? 'storm' : 'shield'); burst(b.pos, 90, 26, [0xffd24a, 0xfff0a0, 0xffffff], 0.6, 1.2); }
+    else if (b.runner) { addStyle(1200, 'GOLDEN RUNNER CAUGHT', '#ffd24a'); unlock('goldrush'); dropLoot(b.pos, Math.random() < 0.5 ? 'storm' : 'shield'); burst(b.pos, 90, 26, [0xffd24a, 0xfff0a0, 0xffffff], 0.6, 1.2); }
     else if (b.ace || BOTS.mod === 'loot' || Math.random() < 0.5) dropLoot(b.pos, lootKind());
   }
   else if (mode === 'fly' && b.pos.distanceTo(P.pos) < 600) addStyle(200, 'OUTFLEW ' + nm, '#ffb04a');
@@ -5343,7 +5382,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, PAD, MODS, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

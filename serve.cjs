@@ -8,7 +8,7 @@ const PORT = +process.env.PORT || 5178, ROOT = path.join(__dirname, 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
 
 const server = http.createServer((req, res) => {
-  const url = decodeURIComponent(req.url.split('?')[0]);
+  let url; try { url = decodeURIComponent(req.url.split('?')[0]); } catch { res.writeHead(400); return res.end(); }   // a bad %-escape would crash the server
   if (/^\/(serve\.c?js|package\.json|bun\.lock|node_modules)/.test(url) || url.startsWith('/.')) { res.writeHead(404); return res.end(); }
   if (url === '/info') {
     // .public-url holds the current tunnel link (written when a cloudflared quick tunnel starts)
@@ -88,6 +88,17 @@ function broadcast(obj, except) {
 const info = c => ({ id: c.id, name: c.name, color: c.color, best: c.best, char: c.char });
 const cleanChar = x => String(x || 'carrot').replace(/[^a-z]/g, '').slice(0, 16) || 'carrot';
 const vec3 = a => Array.isArray(a) && a.length === 3 ? a.map(x => Math.round((+x || 0) * 100) / 100) : [0, 0, 0];
+// a state snapshot is forwarded to everyone, so rebuild it from known numeric fields: no strings, no extra keys
+const MODES = new Set(['fly', 'ground', 'slide', 'crash', 'countdown', 'menu']);
+const n2 = x => Math.round((Number.isFinite(+x) ? +x : 0) * 100) / 100, n4 = x => Math.round((Number.isFinite(+x) ? +x : 0) * 1e4) / 1e4;
+const isArr = (a, n) => Array.isArray(a) && a.length === n;
+const cleanSnap = (m, id) => !isArr(m.p, 3) || !isArr(m.q, 4) || !isArr(m.v, 3) ? null : ({
+  t: 's', id, ts: Math.round(+m.ts || 0),
+  p: vec3(m.p), q: m.q.map(n4), v: vec3(m.v),
+  th: n2(m.th), bo: m.bo ? 1 : 0, br: m.br ? 1 : 0, l: n2(m.l), m: MODES.has(m.m) ? m.m : 'fly',
+  pi: n2(m.pi), ro: n2(m.ro), r: Math.round(+m.r || 0), ln: m.ln ? 1 : 0, cr: n2(m.cr),
+  sc: Math.round(+m.sc || 0), fi: m.fi ? 1 : 0, k: Math.round(+m.k || 0), hp: Number.isFinite(+m.hp) ? Math.round(+m.hp) : 100,
+});
 
 // top-speed board: best km/h per name, top 10, kept in .leaderboard.json next to this file
 const LB_FILE = path.join(__dirname, '.leaderboard.json');
@@ -110,6 +121,7 @@ function allowHit(c) {
 // ---------------- game protocol ----------------
 function onMessage(c, text) {
   let m; try { m = JSON.parse(text); } catch { return; }
+  if (!m || typeof m !== 'object') return;
   if (m.t === 'hello' && !c.name) {
     c.name = String(m.name || 'Carrot').replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 16) || 'Carrot';
     c.char = cleanChar(m.char);
@@ -120,7 +132,7 @@ function onMessage(c, text) {
   } else if (!c.name) {
     return;
   } else if (m.t === 's') {
-    m.id = c.id; broadcast(m, c);                       // state snapshot -> everyone else
+    const s = cleanSnap(m, c.id); if (s) broadcast(s, c);   // state snapshot -> everyone else (malformed ones are dropped)
   } else if (m.t === 'fin') {
     const time = +m.time;
     if (time > 0) { if (!c.best || time < c.best) c.best = time; broadcast({ t: 'fin', id: c.id, time, best: c.best }); }

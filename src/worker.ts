@@ -27,6 +27,19 @@ const cleanChar = (x: unknown) => String(x || "carrot").replace(/[^a-z]/g, "").s
 const info = (c: Player) => ({ id: c.id, name: c.name, color: c.color, best: c.best, char: c.char });
 const vec3 = (a: unknown) => Array.isArray(a) && a.length === 3 ? a.map((x) => Math.round((+x || 0) * 100) / 100) : [0, 0, 0];
 
+// a state snapshot is forwarded to everyone, so rebuild it from known numeric fields: no strings, no extra keys
+const MODES = new Set(["fly", "ground", "slide", "crash", "countdown", "menu"]);
+const n2 = (x: unknown) => Math.round((Number.isFinite(+(x as number)) ? +(x as number) : 0) * 100) / 100;
+const n4 = (x: unknown) => Math.round((Number.isFinite(+(x as number)) ? +(x as number) : 0) * 1e4) / 1e4;
+const isArr = (a: unknown, n: number): a is unknown[] => Array.isArray(a) && a.length === n;
+const cleanSnap = (m: any, id: number) => !isArr(m.p, 3) || !isArr(m.q, 4) || !isArr(m.v, 3) ? null : ({
+  t: "s", id, ts: Math.round(+m.ts || 0),
+  p: vec3(m.p), q: m.q.map(n4), v: vec3(m.v),
+  th: n2(m.th), bo: m.bo ? 1 : 0, br: m.br ? 1 : 0, l: n2(m.l), m: MODES.has(m.m) ? m.m : "fly",
+  pi: n2(m.pi), ro: n2(m.ro), r: Math.round(+m.r || 0), ln: m.ln ? 1 : 0, cr: n2(m.cr),
+  sc: Math.round(+m.sc || 0), fi: m.fi ? 1 : 0, k: Math.round(+m.k || 0), hp: Number.isFinite(+m.hp) ? Math.round(+m.hp) : 100,
+});
+
 // one row of the all-time top-speed board (best km/h per name, top 10, kept in Durable Object storage)
 interface Speed { name: string; v: number; char: string; at: number }
 
@@ -118,8 +131,8 @@ export class Relay extends DurableObject<Env> {
     } else if (!c.name) {
       return;
     } else if (m.t === "s") {
-      m.id = c.id;                                   // state snapshot -> everyone else
-      this.broadcast(m, ws);
+      const s = cleanSnap(m, c.id);                 // state snapshot -> everyone else (malformed ones are dropped)
+      if (s) this.broadcast(s, ws);
     } else if (m.t === "fin") {
       const time = +m.time;
       if (time > 0) {

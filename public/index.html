@@ -24,7 +24,7 @@
   #hopmk { position: absolute; left: 0; top: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 3px solid #5fe6ff; border-radius: 50%; display: none; }
   #hopd { position: absolute; left: 0; top: 0; font-size: 12px; color: #7fe8ff; transform: translate(-50%, 14px); display: none; white-space: nowrap; }
   #cross { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; border: 2px solid #b8ffb0cc; }
-  #help { position: absolute; top: 14px; right: 18px; font-size: 13px; line-height: 1.55; background: #0008; padding: 10px 14px; border-radius: 6px; }
+  #help { position: absolute; top: 14px; right: 18px; max-width: min(470px, 42vw); font-size: 13px; line-height: 1.55; background: #0008; padding: 10px 14px; border-radius: 6px; }   /* capped so it never covers the timer or score */
   #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #0007; cursor: pointer; }
   #start > div { text-align: center; font-size: 18px; line-height: 1.6; }
   #goRow { position: sticky; bottom: 0; padding: 10px 0 12px; background: linear-gradient(#0000, #000d 40%); z-index: 2; }
@@ -146,6 +146,7 @@
   #lbp b, #lb b { color: #5fe6ff; }
   #lb { font-size: 14px; margin: 6px auto 0; max-width: 520px; line-height: 1.45; }
   body.touch #help { display: none; }
+  @media (max-height: 760px) { #help { font-size: 12px; line-height: 1.45; } }   /* short laptop screens: clear of the minimap */
   body.touch #map { right: max(10px, env(safe-area-inset-right)); bottom: auto; top: 64px; width: 120px; height: 120px; }
   @media (orientation: landscape) { body.touch #map { top: calc(max(8px, env(safe-area-inset-top)) + 82px); } }
   @media (orientation: landscape) and (max-height: 430px) { body.touch #map { width: 100px; height: 100px; }

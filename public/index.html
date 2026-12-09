@@ -902,7 +902,14 @@ const pipes = [];
       seg.push({ a, d: dir, len, s0: s, mid: a.clone().addScaledVector(dir, len / 2) }); s += len;
     }
     const box = new THREE.Box3().setFromPoints(P0).expandByScalar(d.R + d.w);
-    const pp = { name: d.name, R: d.R, w: d.w, L: s, seg, box, curve, pts: P0, lip: hdr(d.glow, 2.2) };
+    // runs of 16 pieces with a bounding sphere each, so a query only looks closely at the run or two it is near
+    const chunks = [];
+    for (let i0 = 0; i0 < n; i0 += 16) {
+      const i1 = Math.min(n, i0 + 16), c = P0[i0].clone().add(P0[i1]).multiplyScalar(0.5);
+      let r = 0; for (let i = i0; i <= i1; i++) r = Math.max(r, c.distanceTo(P0[i]));
+      chunks.push({ c, r, i0, i1 });
+    }
+    const pp = { name: d.name, R: d.R, w: d.w, L: s, seg, chunks, box, curve, pts: P0, lip: hdr(d.glow, 2.2) };
     pipes.push(pp);
     // the outside: painted steel with a seam every 12 m; the inside: darker, with a band of light every 12 m
     const bands = Math.max(1, Math.round(s / 12)), tube = Math.max(8, Math.ceil(s / 3));
@@ -937,13 +944,17 @@ const PL = { s: 0, rho: 0, u: new V3(), t: new V3(), c: new V3() }, PL2 = { s: 0
 function pipeLocal(pp, p, out, r = 0) {
   const S = pp.seg, n = S.length, lim = pp.R + pp.w + r + 1;
   let best = Infinity, bi = -1, bt = 0;
-  for (let i = 0; i < n; i++) {
+  const piece = i => {
     const g = S[i];
-    if (i > 0 && i < n - 1) { const m = g.len / 2 + lim; if (p.distanceToSquared(g.mid) > m * m) continue; }
     let t = (p.x - g.a.x) * g.d.x + (p.y - g.a.y) * g.d.y + (p.z - g.a.z) * g.d.z;
     if (i > 0 && t < 0) t = 0; if (i < n - 1 && t > g.len) t = g.len;
     const dx = p.x - g.a.x - g.d.x * t, dy = p.y - g.a.y - g.d.y * t, dz = p.z - g.a.z - g.d.z * t, d2 = dx * dx + dy * dy + dz * dz;
     if (d2 < best) { best = d2; bi = i; bt = t; }
+  };
+  piece(0); if (n > 1) piece(n - 1);                // the end pieces run on past the openings: always look at them
+  for (const ch of pp.chunks) {
+    const m = ch.r + lim; if (p.distanceToSquared(ch.c) > m * m) continue;
+    for (let i = Math.max(1, ch.i0); i < Math.min(n - 1, ch.i1); i++) { const g = S[i], mm = g.len / 2 + lim; if (p.distanceToSquared(g.mid) <= mm * mm) piece(i); }
   }
   if (bi < 0 || best > lim * lim) return false;      // nowhere near it (and the pieces skipped above can't be nearer)
   const g = S[bi];

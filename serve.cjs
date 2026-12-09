@@ -98,6 +98,7 @@ const cleanSnap = (m, id) => !isArr(m.p, 3) || !isArr(m.q, 4) || !isArr(m.v, 3) 
   th: n2(m.th), bo: m.bo ? 1 : 0, br: m.br ? 1 : 0, l: n2(m.l), m: MODES.has(m.m) ? m.m : 'fly',
   pi: n2(m.pi), ro: n2(m.ro), r: Math.round(+m.r || 0), ln: m.ln ? 1 : 0, cr: n2(m.cr),
   sc: Math.round(+m.sc || 0), fi: m.fi ? 1 : 0, k: Math.round(+m.k || 0), hp: Number.isFinite(+m.hp) ? Math.round(+m.hp) : 100,
+  cu: Math.max(0, Math.min(2, Math.round(+m.cu || 0))),
 });
 
 // top-speed board: best km/h per name, top 10, kept in .leaderboard.json next to this file
@@ -131,6 +132,34 @@ function allowRace(c) {
   c.raceT = lastRace = now; return true;
 }
 
+// ---------------- SKY CUP: the relay runs the match (public/cup.js, shared with the game) ----------------
+// Players in the cup join one match; once two are in, it plays: the relay steps the tomato, takes each player's
+// touches (checked against where their last snapshot put them) and sends the tomato, the score and the clock to
+// the players in the cup.
+let cup = null, cupTimer = null, cupLast = 0;
+import('./public/cup.js').then(m => { cup = new m.CupMatch(cupSend, { minPlayers: 2 }); }, e => console.log('Sky Cup off:', e.message));
+function cupSend(obj) { const s = JSON.stringify(obj); for (const o of clients.values()) if (o.cup && o.name) sendRaw(o, s); }
+function cupClock() {
+  const run = cup && cup.needsTick();
+  if (run && !cupTimer) { cupLast = Date.now(); cupTimer = setInterval(cupTick, 1000 / 30); }
+  else if (!run && cupTimer) { clearInterval(cupTimer); cupTimer = null; }
+}
+function cupTick() {
+  const now = Date.now(); let left = Math.min(0.1, (now - cupLast) / 1000); cupLast = now;
+  while (left > 1e-6) { const h = Math.min(1 / 120, left); cup.tick(h); left -= h; }   // the same 120 Hz steps the game takes
+  cupClock();
+}
+// a touch the relay believes: you're in the cup, and near where your last snapshot (at most 0.6 s old) had you
+function cupTouch(c, m) {
+  if (!cup || !c.cup || !c.snapP || Date.now() - c.snapT > 600) return;
+  const p = vec3(m.p), v = vec3(m.v), sp = Math.hypot(...v);
+  if (Math.hypot(p[0] - c.snapP[0], p[1] - c.snapP[1], p[2] - c.snapP[2]) > 30) return;
+  if (sp > 160) for (let i = 0; i < 3; i++) v[i] *= 160 / sp;
+  if (!cup.has(c.id)) cup.join(c.id, c.name);
+  cup.touch(c.id, p, v, +m.pw || 1, 12);
+  cupClock();
+}
+
 // ---------------- game protocol ----------------
 function onMessage(c, text) {
   if (!allowMsg(c)) return;
@@ -146,7 +175,7 @@ function onMessage(c, text) {
   } else if (!c.name) {
     return;
   } else if (m.t === 's') {
-    const s = cleanSnap(m, c.id); if (s) broadcast(s, c);   // state snapshot -> everyone else (malformed ones are dropped)
+    const s = cleanSnap(m, c.id); if (s) { broadcast(s, c); c.snapP = s.p; c.snapT = Date.now(); }   // state snapshot -> everyone else (malformed ones are dropped)
   } else if (m.t === 'fin') {
     const time = +m.time;
     if (time > 0) { if (!c.best || time < c.best) c.best = time; broadcast({ t: 'fin', id: c.id, time, best: c.best }); }
@@ -167,11 +196,19 @@ function onMessage(c, text) {
     broadcast({ t: 'flr', id: c.id }, c);
   } else if (m.t === 'spd') {
     submitSpeed(c, m.v, cleanChar(m.char));
+  } else if (m.t === 'cup') {                           // in or out of the Sky Cup
+    if (!cup) return;
+    c.cup = !!m.on;
+    if (c.cup) cup.join(c.id, c.name); else cup.leave(c.id);
+    cupClock();
+  } else if (m.t === 'ct') {                            // "I hit the tomato"
+    cupTouch(c, m);
   }
 }
 function drop(c) {
   if (!clients.has(c.id)) return;
   clients.delete(c.id);
+  if (cup && c.cup) { c.cup = false; cup.leave(c.id); cupClock(); }
   broadcast({ t: 'leave', id: c.id });
   console.log(`- ${c.name} left (${clients.size} online)`);
 }

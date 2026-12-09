@@ -27,6 +27,16 @@
   #help { position: absolute; top: 14px; right: 18px; max-width: min(470px, 42vw); font-size: 13px; line-height: 1.55; background: #0008; padding: 10px 14px; border-radius: 6px; }   /* capped so it never covers the timer or score */
   #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #0007; cursor: pointer; }
   #start > div { text-align: center; font-size: 18px; line-height: 1.6; }
+  #cup { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); display: none; text-align: center; pointer-events: none; text-shadow: 0 1px 3px #000; }
+  #cup .board { font: 700 22px system-ui, sans-serif; background: #0009; padding: 4px 16px; border-radius: 8px; white-space: nowrap; }
+  #cup .board b { display: inline-block; min-width: 1.2em; } #cup .sub { font-size: 12px; opacity: .85; margin-top: 3px; }
+  body.cup #cup { display: block; } body.cup #best { display: none; }
+  body.cup #hprow, body.cup #wst, body.cup #wst + .bar, body.cup #cross, body.cup #tbtns [data-k=msl], body.cup #tbtns [data-k=flr], body.cup #tsmall [data-a=bots],
+  body.cup #marker, body.cup #mdist, body.cup #hopmk, body.cup #hopd { display: none !important; }
+  body.cup #tfire, body.touch.cup #players { display: none !important; }
+  body.touch #cup { top: 46px; } body.touch #cup .board { font-size: 17px; } body.touch.cup #rings { display: none; }
+  #cupBtn { background: #ff4a3a !important; color: #fff !important; }
+  body:not(.cup) #tsmall [data-a=ballcam] { display: none; }
   #goRow { position: sticky; bottom: 0; padding: 10px 0 12px; background: linear-gradient(#0000, #000d 40%); z-index: 2; }
   body:not(.playing) #hud { display: none; }
   #start h1 { font-size: 46px; margin: 0 0 8px; color: #ff9a2e; }
@@ -187,6 +197,7 @@
   <div id="mwarn">⚠ MISSILE ⚠<br><small>X / 🍿 popcorn flares, out-turn it, or barrel-roll at the last second</small></div>
   <div id="lockmk"><span></span></div><div id="lbp"></div>
   <div id="msg"></div>
+  <div id="cup"><div class="board" id="cupBoard"></div><div class="sub" id="cupSub"></div></div>
   <div id="feed"></div>
   <div id="marker"></div><div id="mdist"></div><div id="hopmk"></div><div id="hopd"></div>
   <div id="help">
@@ -197,6 +208,7 @@
     <b>X</b> popcorn flares &nbsp; <b>L</b> top-speed board &nbsp; <b>B</b> sparring bots (clear a wave: <b>1 2 3</b> picks a perk; kill streaks of 3, 5, 6 and 8 pay out; a pink crate calls a wingman)<br>
     <b>C</b> camera &nbsp; <b>I</b> invert pitch &nbsp; <b>R</b> restart<br>
     <b>G</b> start a race for everyone (3-2-1)<br>
+    <b style="color:#ff6a4a">U</b> <span style="color:#ff9a7a">SKY CUP: tomato football above the clouds (<b>V</b> ball cam)</span><br>
     <b>Land:</b> slow down (S) and touch down gently<br>
     <b>Walls</b> bounce you (slower); 400+ km/h head-on: splat<br>
     On foot: <b>W</b> run, <b>A/D</b> turn, hold <b>SPACE</b> to launch<br>
@@ -214,7 +226,7 @@
 <div id="touch">
   <div id="tzone"></div><div id="tknob"><i></i></div>
   <div id="thint"></div><div id="rot">↻ Turn your phone sideways for a wider view</div>
-  <div id="tsmall"><button data-a="gyro" aria-label="Tilt steering">📱</button><button data-a="center" aria-label="Re-centre tilt">⊙</button><button data-a="restart" aria-label="Restart">↺</button><button data-a="cam" aria-label="Camera">◎</button><button data-a="photo" aria-label="Photo mode">📷</button><button data-a="lb" aria-label="Top speeds">🏆</button><button data-a="bots" aria-label="Sparring bots">🤖</button><button data-a="tune" aria-label="Tuning">⚙</button></div>
+  <div id="tsmall"><button data-a="gyro" aria-label="Tilt steering">📱</button><button data-a="center" aria-label="Re-centre tilt">⊙</button><button data-a="restart" aria-label="Restart">↺</button><button data-a="cam" aria-label="Camera">◎</button><button data-a="photo" aria-label="Photo mode">📷</button><button data-a="lb" aria-label="Top speeds">🏆</button><button data-a="bots" aria-label="Sparring bots">🤖</button><button data-a="ballcam" aria-label="Ball cam">🎥</button><button data-a="cup" aria-label="Sky Cup">🍅</button><button data-a="tune" aria-label="Tuning">⚙</button></div>
   <button id="tfire" data-k="fire">FIRE</button>
   <div id="tbtns"><button data-k="msl">🌶</button><button data-k="throttle">THR</button><button data-k="boost">BOOST</button><button data-k="flr">🍿</button><button data-k="brake">BRAKE</button><button data-k="jump">JUMP</button></div>
 </div>
@@ -225,7 +237,7 @@
   <div class="chars" id="chars"></div>
   <div class="charInfo" id="charInfo"></div>
   <div id="achs"></div><div id="daily"></div><div id="lb"></div><br>
-  <div id="goRow"><input id="name" maxlength="16" placeholder="Your name" autocomplete="off"><button id="fly">FLY</button></div>
+  <div id="goRow"><input id="name" maxlength="16" placeholder="Your name" autocomplete="off"><button id="fly">FLY</button><button id="cupBtn" title="Tomato football above the clouds (U in game)">🍅 SKY CUP</button></div>
   <div id="volrow">🔊 Volume <input type="range" id="vol" min="0" max="1" step="0.01"> &nbsp; <span style="opacity:.7">(T in game = tune everything)</span></div><br>
   <div id="join">Connecting…</div>
 </div></div>
@@ -252,6 +264,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ARENA, BALL, GOAL, HIT, TIMES, TEAMS, goalSide, kickSpot, newBall, stepBall, hitBall, CupMatch } from './cup.js';
 const V3 = THREE.Vector3, Q = THREE.Quaternion;
 const PI = Math.PI;
 // localStorage can be missing or throw inside sandboxed frames (e.g. a Claude artifact): fall back to memory
@@ -1011,6 +1024,12 @@ function underPipe(x, z, m) {
   return false;
 }
 // the pipe you are in (-1: none), which end you came in by (0: the start, 1: the far end), how long you've been in
+// SKY CUP state (the mode itself is near the end of the file): on, online (the relay runs the match) or practice
+// against bots (the match runs here), the tomato, my team, the phase, the score
+const CUPC = { on: false, online: false, match: null, ball: newBall(), vis: new V3(), myId: 0, team: 0, slot: 0, phase: 'wait', score: [0, 0], clock: TIMES.match,
+  ot: false, pt: 0, ptAt: 0, roster: [], cam: false, camW: 0, camDir: new V3(0, 0.3, 1), touchT: 0, bots: [], ballIn: false, lastN: 0,
+  hold: { p: new V3(), q: new Q(), v: new V3() }, prevB: new V3(), curB: new V3(), lat: 0.05, lastH: -1, holdNet: 0, sentAt: 0, bHtml: '', bSub: '' };
+const CUP_N = new V3();
 const PIPE = { in: -1, from: 0, t: 0, push: 6, done: new Set((() => { try { return JSON.parse(LS.getItem('carrotPipes') || '[]'); } catch { return []; } })()) };
 
 // ===================== SKY TRAIN =====================
@@ -1250,6 +1269,7 @@ function touchWorld(p, r, prev) {
     if (take(depth, s * la + c * lc, ly, c * la - s * lc, 'train')) { trainCarry(k, p, TOUCH_W.sv); TOUCH_W.sv.divideScalar(DT); }   // how fast the car moves there
   }
   for (const pp of pipes) { const d = pipeTouch(pp, p, r, prev); if (d > 0) take(d, PIPE_N.x, PIPE_N.y, PIPE_N.z, 'pipe'); }
+  if (CUPC.on) { const d = cupArenaTouch(p, r); if (d > 0) take(d, CUP_N.x, CUP_N.y, CUP_N.z, 'arena'); }
   return best;
 }
 // highest walkable surface under p (ground, box tops, pillar tops), only surfaces at or below p
@@ -2368,6 +2388,7 @@ function placeAt(pos, dir, speed) {
   camQ.copy(P.q);
 }
 function restart() {
+  if (CUPC.on && mode !== 'menu') { cupRespawn(); return; }   // R in the Sky Cup: back to your kick-off spot
   nextRing = 0; lastCheckpoint = -1; raceTime = 0; finished = false; launchT = 0; launchCam = 0;
   rings.forEach(r => r.done = false);
   placeAt(mySpawn(), SPAWN.dir, 50);
@@ -2383,6 +2404,7 @@ function startCountdown(by) {
   showMsg(`${by} started a race!`, 0.9);
 }
 function respawn() {
+  if (CUPC.on) { cupRespawn(); return; }
   const from = lastCheckpoint >= 0 ? rings[lastCheckpoint].pos : mySpawn();
   const to = rings[Math.min(nextRing, rings.length - 1)].pos;
   placeAt(from, to.clone().sub(from), 50);
@@ -2447,6 +2469,7 @@ function bumpFx(vn, cp, vt, kind) {
     BUMP.fxT = 0.15;
     kick(0.12 + 0.8 * s); boom(0.1 + 0.6 * s); sfxTone('triangle', 170, 55, 0.18, 0.08 + 0.2 * s);
     if (kind === 'pipe') { sfxTone('square', 740, 700, 0.3, 0.03 + 0.08 * s); sfxTone('triangle', 1110, 1050, 0.45, 0.03 + 0.06 * s, 0.02); burst(cp, Math.round(12 + 40 * s), 6 + 14 * s, [0xffd27a, 0xffa040, 0xffffff], 0.3, 0.5, 2.4); }   // clang
+    else if (kind === 'arena') { sfxTone('sine', 1480, 1320, 0.4, 0.03 + 0.07 * s); sfxTone('triangle', 2220, 2100, 0.3, 0.02 + 0.04 * s, 0.03); burst(cp, Math.round(10 + 30 * s), 5 + 12 * s, [0x9feaff, 0xffffff], 0.3, 0.5, 2.4); cupRipple(cp, _kn, 6 + 30 * s); }   // a glassy ting
     else if (kind === 'ground' && overLake(cp)) splashAt(cp, Math.round(15 + 45 * s));
     else { burst(cp, Math.round(10 + 50 * s), 5 + 16 * s, DEBRIS, 0.45, 1.1, 1, 2); if (kind === 'ground' || kind === 'roof') dustBurst(cp, Math.round(8 + 30 * s), 6 + 20 * s); }
     if (s > 0.4) popup(BONKS[(Math.random() * BONKS.length) | 0], '#ff9a6a');
@@ -2465,10 +2488,10 @@ function bumpWorld() {
     P.pos.addScaledVector(n, d + 0.01);
     _kv.copy(P.vel).sub(TOUCH_W.sv);
     if (-_kv.dot(n) > BUMP.crashV) { crash(); return; }
-    const v = bounceVel(P.vel, n, TOUCH_W.sv, TOUCH_W.kind === 'pipe' ? BUMP.pipeLoss : BUMP.loss);   // pipes are slick
+    const v = bounceVel(P.vel, n, TOUCH_W.sv, TOUCH_W.kind === 'pipe' || TOUCH_W.kind === 'arena' ? BUMP.pipeLoss : BUMP.loss);   // pipes and the arena glass are slick
     if (v > vn) { vn = v; kind = TOUCH_W.kind; vt = Math.sqrt(Math.max(0, before * before - v * v)); }
     _kn.add(n);
-    if (n.y > 0.7 && TOUCH_W.kind !== 'train' && TOUCH_W.kind !== 'pipe') floor = true; else if (Math.abs(n.y) < 0.7) wall = true;   // no belly slides in a pipe
+    if (n.y > 0.7 && TOUCH_W.kind !== 'train' && TOUCH_W.kind !== 'pipe' && TOUCH_W.kind !== 'arena') floor = true; else if (Math.abs(n.y) < 0.7) wall = true;   // no belly slides in a pipe
   }
   if (_kn.lengthSq() < 1e-8) return;
   _kn.normalize(); _kcp.copy(P.pos).addScaledVector(_kn, -r);
@@ -2553,7 +2576,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM' && !e.repeat) { GFX.minimap = !GFX.minimap; saveSettings(); }
   if (e.code === 'KeyR' && mode !== 'menu') restart();
   if (e.code === 'KeyG' && mode !== 'menu' && !e.repeat) {
-    if (!NET.id) startCountdown('You');
+    if (CUPC.on) { /* no races in the Sky Cup */ }
+    else if (!NET.id) startCountdown('You');
     else if (performance.now() - (NET.raceT || -1e9) < 8000) showMsg('A race just started: wait a few seconds', 1.5);   // the relay allows one per 8 s
     else { NET.raceT = performance.now(); netSend({ t: 'race' }); }
   }
@@ -2562,7 +2586,9 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyH' && !e.repeat) { const hide = $('help').style.display !== 'none'; $('help').style.display = hide ? 'none' : ''; LS.setItem('carrotHelp', hide ? 'off' : 'on'); }
   if (e.code === 'KeyN' && !e.repeat) copyLink();
   if (e.code === 'KeyL' && !e.repeat) showBoard();
-  if (e.code === 'KeyB' && !e.repeat && mode !== 'menu') setBots(!BOTS.on);
+  if (e.code === 'KeyB' && !e.repeat && mode !== 'menu' && !CUPC.on) setBots(!BOTS.on);
+  if (e.code === 'KeyU' && !e.repeat && mode !== 'menu') { if (CUPC.on) cupLeave(); else cupEnter(); }
+  if (e.code === 'KeyV' && !e.repeat && CUPC.on) { CUPC.cam = !CUPC.cam; showMsg(CUPC.cam ? 'Ball cam on' : 'Ball cam off', 0.8); }
   if (PERK.open && !e.repeat && /^Digit[123]$/.test(e.code)) takePerk(+e.code[5] - 1);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
@@ -2604,7 +2630,7 @@ function startGame() {
   mode = 'fly'; restart();
   netConnect();
 }
-$('start').addEventListener('click', e => { if (e.target.closest('#name, .chars, #volrow, .charInfo')) return; startGame(); });
+$('start').addEventListener('click', e => { if (e.target.closest('#name, .chars, #volrow, .charInfo')) return; startGame(); if (e.target.closest('#cupBtn')) cupEnter(); });
 function lockPointer() {
   try { const r = renderer.domElement.requestPointerLock?.(); r?.catch?.(refuseLock); if (!renderer.domElement.requestPointerLock) refuseLock(); }
   catch (e) { refuseLock(); }
@@ -2678,6 +2704,8 @@ $('tsmall').addEventListener('click', e => {
   else if (a === 'center') { GYRO.tau0 = null; showMsg('Tilt re-centred', 0.8); }
   else if (a === 'lb') showBoard();
   else if (a === 'bots' && mode !== 'menu') setBots(!BOTS.on);
+  else if (a === 'cup' && mode !== 'menu') { if (CUPC.on) cupLeave(); else cupEnter(); }
+  else if (a === 'ballcam') CUPC.cam = !CUPC.cam;
 });
 
 // ---- tilt steering (phones): turn the phone like a steering wheel to bank, tilt it toward you to climb, away to dive.
@@ -2831,6 +2859,7 @@ function netConnect() {
   ws.onclose = () => {
     NET.ws = null; NET.id = null; NET.status = 'offline, reconnecting…';
     for (const id of [...NET.remotes.keys()]) if (id > 0) removeRemote(id);     // bots (negative ids) stay
+    if (CUPC.on && CUPC.online) cupPractice();
     setTimeout(netConnect, 2000);
   };
 }
@@ -2838,6 +2867,7 @@ function netSend(o) { if (NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.st
 function onNet(m) {
   if (m.t === 'welcome') {
     NET.id = m.id; me.setColor(m.color); trailSetColor(myTrails, m.color, me.def);
+    if (CUPC.on) setTimeout(() => netSend({ t: 'cup', on: 1 }), 0);
     spawnOffset.set(((m.color % 4) - 1.5) * 10, 0, 0);
     if (m.urls?.length) NET.urls = m.urls;
     m.players.forEach(addRemote);
@@ -2849,7 +2879,8 @@ function onNet(m) {
   else if (m.t === 's') { const r = NET.remotes.get(m.id); if (r) pushSnap(r, m); }
   else if (m.t === 'fin') {
     if (m.id !== NET.id) { const r = NET.remotes.get(m.id); if (r) { r.best = m.best; showMsg(`${r.name} finished ${fmt(m.time)}`, 2); burst(r.pos.clone().add(new V3(0, 12, 0)), 120, 22, [0xff4a4a, 0xffd24a, 0x4ad2ff], 0.7, 1.6); } }
-  } else if (m.t === 'race') startCountdown(m.by);
+  } else if (m.t === 'race') { if (!CUPC.on) startCountdown(m.by); }
+  else if (m.t === 'cs' || m.t === 'cb' || m.t === 'cg' || m.t === 'cot' || m.t === 'cend') cupNet(m);
   else if (m.t === 'hit') takeHit(m.by, m.w);
   else if (m.t === 'kill') {
     const vn = m.id === NET.id ? myName : (NET.remotes.get(m.id)?.name || 'someone');
@@ -2915,7 +2946,7 @@ function pushSnap(r, m) {
   }
   r.th = num(m.th, PHYS.cruiseThrottle); r.bo = !!m.bo; r.br = !!m.br; r.l = num(m.l, 1); r.m = MODES.has(m.m) ? m.m : 'fly'; r.ring = num(m.r); r.ln = !!m.ln; r.cr = num(m.cr);
   r.inp.pitch = clamp(num(m.pi), -1, 1); r.inp.roll = clamp(num(m.ro), -1, 1); r.lastRecv = now; r.sc = Math.round(num(m.sc));
-  r.fi = !!m.fi; r.k = Math.round(num(m.k)); r.hp = num(m.hp, 100);
+  r.fi = !!m.fi; r.k = Math.round(num(m.k)); r.hp = num(m.hp, 100); r.cu = clamp(Math.round(num(m.cu)), 0, 2);
 }
 function sampleRemote(r, t) {
   const s = r.snaps;
@@ -2942,7 +2973,7 @@ function netTick(dt, inp) {
   NET.sendAcc = 0;
   netSend({ t: 's', ts: Math.round(performance.now()), p: P.pos.toArray().map(rnd2), q: P.q.toArray().map(rnd4), v: P.vel.toArray().map(rnd2),
     th: rnd2(P.throttle), bo: P.boosting ? 1 : 0, br: inp.brake ? 1 : 0, l: rnd2(P.lift), m: mode, pi: rnd2(inp.pitch), ro: rnd2(inp.roll), r: nextRing,
-    ln: launchT > 0 ? 1 : 0, cr: rnd2(mode === 'ground' ? GND.crouch : 0), sc: STY.score, fi: WPN.firing ? 1 : 0, k: WPN.kills, hp: Math.round(WPN.hp) });
+    ln: launchT > 0 ? 1 : 0, cr: rnd2(mode === 'ground' ? GND.crouch : 0), sc: STY.score, fi: WPN.firing ? 1 : 0, k: WPN.kills, hp: Math.round(WPN.hp), cu: CUPC.on ? 1 + CUPC.team : 0 });
 }
 
 // ===================== AUDIO (wind) =====================
@@ -3051,6 +3082,7 @@ const ACH = [
   ['mindgap', '🚧', 'Mind the Gap', 'Get hit by the sky train'], ['balloon', '🎈', 'Balloon Hopper', 'Bounce across 3 hot-air balloons in a row'],
   ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['daily', '📅', 'Daily Grind', 'Finish all three daily challenges in one day'], ['wave10', '🛸', 'Bot Slayer', 'Clear wave 10 of the sparring bots'], ['rolldodge', '🌀', 'Rolled With It', 'Barrel-roll out of a chili missile'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['perks', '🧬', 'Fully Loaded', 'Max out every perk in one bot session'], ['popper', '💣', 'Turnip Popper', 'Pop a Boom Turnip before it reaches you'], ['wingman', '📻', 'Two\u2019s Company', 'Your wingman splashes 3 bots on one call'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['goldrush', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
   ['pipes', '🔩', 'Pipe Dream', 'Fly through every pipe end to end'],
+  ['cupgoal', '🍅', 'Ketchup!', 'Score a goal in the Sky Cup'], ['cupwin', '🏆', 'Sky Cup Champion', 'Win a Sky Cup match'],
 ];
 const ACH_GOT = new Set((() => { try { return JSON.parse(LS.getItem('carrotAch') || '[]'); } catch { return []; } })());
 let achT = 0;
@@ -3227,7 +3259,7 @@ function funFly(dt, inp) {
   // rough air: buffeting in the wake of buildings and pillars, a slow swell up high. Smooth
   // sum-of-sines noise (not per-step random) so it feels like air, not jitter.
   const dObs = P.speed > 20 ? nearestObstacle(P.pos) : 99;
-  const tk = FUN.turbulence * (smooth(16, 3, dObs) + smooth(160, 380, P.pos.y) * 0.3) * smooth(15, 50, P.speed);
+  const tk = (CUPC.on ? 0 : FUN.turbulence) * (smooth(16, 3, dObs) + smooth(160, 380, P.pos.y) * 0.3) * smooth(15, 50, P.speed);
   if (tk > 0.01) {
     const T = simT;
     P.omega.x += (Math.sin(T * 7.3) + 0.6 * Math.sin(T * 12.9 + 1.3) + 0.3 * Math.sin(T * 23.1 + 0.4)) * tk * 6 * dt;
@@ -3412,6 +3444,7 @@ function onMyHit(r, kind, p) {
   dmgNum(r, (kind === 'msl' ? WCFG.mslDmg : WCFG.peaDmg) * armorOf(r));
 }
 function takeHit(by, w) {
+  if (CUPC.on) return;                      // nobody gets hurt in the Sky Cup
   if (WPN.prot > 0 || mode === 'menu' || mode === 'crash' || mode === 'countdown') return;
   const att = NET.remotes.get(by);
   if (att) { const h = IND.hits.find(x => x.id === by); if (h) { h.t = 1.3; h.w = w; } else if (IND.hits.length < 6) IND.hits.push({ id: by, p: att.pos.clone(), t: 1.3, w }); }
@@ -3496,7 +3529,7 @@ function mslTarget(m) {
   if (m.decoy) return m.decoy;
   if (!m.to) return null;
   if (m.to === meId()) return mode === 'fly' || mode === 'ground' || mode === 'slide' ? P.pos : null;
-  const r = NET.remotes.get(m.to); return r && r.ready && r.m !== 'crash' ? r.pos : null;
+  const r = NET.remotes.get(m.to); return r && r.ready && r.m !== 'crash' && cupSees(r) ? r.pos : null;
 }
 function explodeMissile(m, hitId) {
   burst(m.p, 70, 24, FIRE, 0.7, 1.1);
@@ -3549,7 +3582,7 @@ function stepShots(dt) {
     let dead = s.life <= 0;
     if (!dead && s.mine) {                                   // only your own peas can hurt anyone
       for (const r of NET.remotes.values()) {
-        if (!r.ready || r.m === 'menu' || r.m === 'crash' || r.ally) continue;
+        if (!r.ready || r.m === 'menu' || r.m === 'crash' || r.ally || !cupSees(r)) continue;
         const hr = r.boss ? 4.6 : WCFG.peaR;                     // a boss is a much bigger target
         if (segD2(_w0, s.p, r.pos) < hr * hr) { onMyHit(r, 'pea', s.p); dead = true; break; }
       }
@@ -3568,7 +3601,7 @@ function updateLock(dt, armed) {
   if (armed) {
     _wf.set(0, 0, -1).applyQuaternion(P.q);
     for (const r of NET.remotes.values()) {
-      if (!r.ready || r.m === 'menu' || r.m === 'crash' || r.ally) continue;
+      if (!r.ready || r.m === 'menu' || r.m === 'crash' || r.ally || !cupSees(r)) continue;
       _mt.copy(r.pos).sub(P.pos); const d = _mt.length(); if (d > WCFG.lockRange || d < 15) continue;
       const dot = _mt.dot(_wf) / d; if (dot > bestDot) { bestDot = dot; best = r.id; }
     }
@@ -3591,7 +3624,7 @@ function stepWeapons(dt, inp) {
   if (WPN.over && WPN.heat < 0.35) WPN.over = false;
   if (PWR.storm > 0 && (PWR.storm -= dt) <= 0) { PWR.storm = 0; showMsg('Pea storm over', 0.9); sfxTone('sawtooth', 700, 180, 0.3, 0.04); }
   if (PWR.shield > 0 && (PWR.shield -= dt) <= 0) { PWR.shield = 0; showMsg('Shield down', 0.9); sfxTone('sine', 900, 300, 0.25, 0.05); }
-  const armed = mode === 'fly' && launchT <= 0;
+  const armed = mode === 'fly' && launchT <= 0 && !CUPC.on;
   WPN.firing = armed && inp.fire && !WPN.over;
   if (WPN.firing) {
     WPN.acc += dt * WCFG.peaRate * (PWR.storm > 0 ? 1.8 : 1) * (1 + 0.15 * perk('rapid'));
@@ -3604,11 +3637,11 @@ function stepWeapons(dt, inp) {
   updateLock(dt, armed && WPN.msl > 0);
   if (inp.msl && !WPN.held.msl && armed && WPN.msl > 0) fireMissile();
   WPN.held.msl = inp.msl;
-  if (inp.flr && !WPN.held.flr && mode === 'fly' && WPN.flareT <= 0) dropFlares();
+  if (inp.flr && !WPN.held.flr && mode === 'fly' && WPN.flareT <= 0 && !CUPC.on) dropFlares();
   WPN.held.flr = inp.flr;
   // other players' cannons (cosmetic: their own screen decides what they hit)
   for (const r of NET.remotes.values()) {
-    if (r.fi && r.ready && r.m === 'fly') { r.facc = (r.facc || 1) + dt * WCFG.peaRate; while (r.facc >= 1) {
+    if (r.fi && r.ready && r.m === 'fly' && cupSees(r)) { r.facc = (r.facc || 1) + dt * WCFG.peaRate; while (r.facc >= 1) {
       r.facc -= 1; firePea(r.pos, r.q, r.vel, false, r.id);
       if (r.rage && (r.fn = (r.fn || 0) + 1) % 2 === 0) for (const sq of SPREAD) firePea(r.pos, _spq.copy(r.q).multiply(sq), r.vel, false, r.id);   // an enraged boss fans its fire
     } }
@@ -3773,11 +3806,13 @@ function drawIndicators(dt) {
   }
   const items = [], me = meId();
   for (const r of NET.remotes.values()) {
-    if (!r.ready || r.dead || r.m === 'crash') continue;
+    if (!r.ready || r.dead || r.m === 'crash' || !cupSees(r)) continue;
     const d2 = r.pos.distanceToSquared(P.pos), nem = r.id === NEM.id;
+    if (CUPC.on) { items.push({ d2, dist: Math.sqrt(d2), p: r.pos, col: TEAMS[cupTeamOf(r)].css }); continue; }
     if (d2 < 1800 * 1800 || nem) items.push({ d2: nem ? Math.min(d2, 1) : d2, dist: Math.sqrt(d2), p: r.pos, col: nem ? '#ff4a6a' : r.ally ? WING_CSS : r.ram ? '#c070ff' : r.runner ? '#ffd24a' : r.bot ? '#ffa040' : '#5fe6ff', lk: r.id === WPN.lock, nem });
   }
   for (const m of WPN.missiles) if (m.to && m.to === me) items.push({ d2: 0, p: m.p, col: '#ff3a2a', msl: true });
+  if (CUPC.on && CUPV.ball.visible) items.push({ d2: -1, dist: CUPV.ball.position.distanceTo(P.pos), p: CUPV.ball.position, col: '#ff3a2a' });
   for (const L of LOOT.items) if (L.on) { const d2 = L.pos.distanceToSquared(P.pos); if (d2 < 1800 * 1800) items.push({ d2, p: L.pos, col: LOOT_KIND[L.kind].css }); }
   if (!items.length) return;
   items.sort((a, b) => a.d2 - b.d2);
@@ -4028,6 +4063,7 @@ function removeBot(b) {
   if (WPN.lock === b.id) { WPN.lock = 0; WPN.lockT = 0; }
 }
 function setBots(on) {
+  if (on && CUPC.on) { showMsg('No sparring bots in the Sky Cup\nU leaves the cup', 1.5); return; }
   const carded = !on && BOTS.on && sessionCard();
   BOTS.on = on; BOTS.wave = 1; BOTS.breakT = 0; BOTS.mod = ''; BOTS.ramT = 0; clearPerks();
   BOTS.ses = on ? { t: performance.now(), k: 0, ace: 0, boss: 0, gold: 0, w: 0, s0: WPN.nShot || 0, h0: WPN.nHit || 0, st: 0 } : null;
@@ -4398,7 +4434,7 @@ function stepBots(dt) {
   stepLoot(dt); stepPerks(dt); if (BOTS.vrT > 0) BOTS.vrT -= dt;
   if (PERK.open && BOTS.breakT > 0) BOTS.breakT = Math.max(BOTS.breakT, 0.8);      // the next wave waits for your pick
   if (!BOTS.on) {                   // alone in the sky for a while: suggest them, once
-    if (!BOTS.hinted && mode === 'fly' && !humans() && (BOTS.hintT += dt) > 25) { BOTS.hinted = true; popup(TOUCH.on ? 'ALONE? TAP 🤖 FOR SPARRING BOTS' : 'ALONE? PRESS B FOR SPARRING BOTS', '#ff9a5a'); }
+    if (!BOTS.hinted && mode === 'fly' && !CUPC.on && !humans() && (BOTS.hintT += dt) > 25) { BOTS.hinted = true; popup(TOUCH.on ? 'ALONE? TAP 🤖 FOR SPARRING BOTS' : 'ALONE? PRESS B FOR SPARRING BOTS', '#ff9a5a'); }
     return;
   }
   if (BOTS.breakT > 0) {             // a breather between waves, then the next one rolls in
@@ -5132,6 +5168,7 @@ function drawMap(dt) {
   cv.style.display = on ? 'block' : 'none';
   if (!on || (mapT -= dt) > 0) return;
   mapT = 0.05;
+  if (CUPC.on) { cupMap(); return; }
   const g = mapCtx, W = 200, S = 0.16, px = P.pos.x, pz = P.pos.z;
   camera.getWorldDirection(_mv); const yaw = Math.atan2(-_mv.x, -_mv.z);
   const X = x => (x - px) * S, Y = z => (z - pz) * S;
@@ -5683,7 +5720,7 @@ function physicsStep(dt) {
   if (mode === 'fly') {
     launchT = Math.max(0, launchT - dt);
     windT += dt; P.wind = windAt(P.pos, windT, P.wind || new V3());
-    if (PIPE.in >= 0) P.wind.set(0, 0, 0);                              // no wind in a pipe
+    if (PIPE.in >= 0 || CUPC.on) P.wind.set(0, 0, 0);                   // no wind in a pipe or the Sky Cup arena
     stepFlight(P, barrelRoll(inp, dt), dt); noseToPath(dt);
     funFly(dt, inp);
     if (!finished) {
@@ -5797,8 +5834,9 @@ function physicsStep(dt) {
     P.pos.addScaledVector(P.vel, dt);
     const ang = crashSpin.length() * dt;
     if (ang > 0) P.q.premultiply(P._q.setFromAxisAngle(_tmp.copy(crashSpin).normalize(), ang)).normalize();
-    if (P.pos.y < 0.45) {
-      P.pos.y = 0.45;
+    const crashFloor = CUPC.on ? ARENA.y0 + 0.6 : 0.45;          // in the Sky Cup you land on the glass
+    if (P.pos.y < crashFloor) {
+      P.pos.y = crashFloor;
       if (P.vel.y < 0) {
         P.vel.y *= -0.4; P.vel.x *= 0.7; P.vel.z *= 0.7;
         crashSpin.multiplyScalar(0.75).add(_tmp.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(3 * Math.min(1, P.vel.length() / 10)));
@@ -5822,6 +5860,7 @@ function physicsStep(dt) {
   }
 
   if (mode === 'fly' || mode === 'ground' || mode === 'slide' || mode === 'crash') funAny(dt);
+  if (CUPC.on) { inp.fire = inp.msl = inp.flr = false; cupStep(dt); }      // the Sky Cup is for bumping, not shooting
   if (mode !== 'menu') { stepBots(dt); stepWeapons(dt, inp); trackTopSpeed(); }
 
   // body acceleration -> what the body "feels"
@@ -5899,6 +5938,7 @@ function updateCamera(dt) {
     _look.lerp(_cp.copy(renderPos).add(_tmp.set(0, 8, 0)), w);
     _up.lerp(YAX, w).normalize();
   }
+  if (CUPC.on && !onFoot) cupCam(dt);
   // in a pipe keep the camera in it too (from outside, the pipe is just a wall in your face)
   if (!onFoot && PIPE.in >= 0 && pipeLocal(pipes[PIPE.in], camera.position, PL, 15) && PL.s > -2 && PL.rho > pipes[PIPE.in].R - 1.2)
     camera.position.addScaledVector(PL.u, pipes[PIPE.in].R - 1.2 - PL.rho);
@@ -5969,8 +6009,8 @@ const hel = id => _hel[id] || (_hel[id] = $(id));
 function hTxt(id, s) { const e = hel(id); if (e._t !== s) { e._t = s; e.textContent = s; } }
 function hSty(id, k, v) { const e = hel(id), c = e._s || (e._s = {}); if (c[k] !== v) { c[k] = v; e.style[k] = v; } }
 function updateHUD(dt) {
-  hTxt('time', fmt(raceTime));
-  hTxt('rings', `Ring ${Math.min(nextRing, rings.length)} / ${rings.length}`);
+  if (CUPC.on) { hTxt('time', cupClock()); hTxt('rings', CUPC.online ? '🍅 SKY CUP · online' : '🍅 SKY CUP · practice vs bots'); }
+  else { hTxt('time', fmt(raceTime)); hTxt('rings', `Ring ${Math.min(nextRing, rings.length)} / ${rings.length}`); }
   hTxt('best', [bestTime ? `Best ${fmt(bestTime)}` : '', TOPS.best ? `Top ${TOPS.best} km/h` : ''].filter(Boolean).join(' · '));
   hTxt('spd', String(Math.round(P.speed * 3.6)));
   hTxt('alt', String(Math.round(P.pos.y)));
@@ -6029,6 +6069,521 @@ function bodySway(dt) {
   SW.bob = mode === 'ground' ? Math.abs(Math.sin(me.animT * 10)) * 0.07 * Math.min(1.2, me.walk) : 0;
 }
 
+// ===================== SKY CUP =====================
+// Tomato football in a glass arena 520 m up (cup.js has the rules and the tomato). On your own it's a practice match,
+// you and a bot against two bots, run right here. When another player joins the cup, the relay runs the match and
+// every screen shows its tomato, predicted locally between the relay's updates.
+const CUP_TUBE = 26, CUP_ME = 1e9, CUP_BOT_TURN = 1.6;
+const _cb = new V3(), _cbv = new V3(), _ct = new V3(), _cg = new V3(), _cd = new V3(), _cs = new V3(), _cw = new V3(), _co = new V3(), _cr = new V3();
+const _cf1 = new V3(), _cf2 = new V3(), _cf3 = new V3(), _cfm = new THREE.Matrix4(), _cq = new Q();
+const CUP_A = { p: [0, 0, 0], v: [0, 0, 0] };
+const cupTeamOf = r => (r.cupBot ? r.team : (r.cu || 1) - 1);
+// who you can see: in the cup only the cup, in the city only the city
+function cupSees(r) { return CUPC.on ? !!(r.cupBot || r.cu > 0) : !(r.cupBot || r.cu > 0); }
+const CUP_RING_GEO = new THREE.TorusGeometry(1.1, 0.07, 8, 40);
+const CUP_RING_MAT = TEAMS.map(t => new THREE.MeshBasicMaterial({ color: hdr(t.hex, 1.8) }));
+// a glowing hoop round each other player in their team's colour (yours would only sit in front of the camera)
+function cupRing(C, team) {
+  if (team < 0) { if (C.cupRing) C.cupRing.visible = false; return; }
+  if (!C.cupRing) { C.cupRing = new THREE.Mesh(CUP_RING_GEO, CUP_RING_MAT[0]); C.group.add(C.cupRing); }
+  C.cupRing.visible = true; C.cupRing.material = CUP_RING_MAT[team];
+}
+
+// ---- the arena: smoked glass floor in two team tints, honeycomb glass walls, a round goal hole in each end wall with
+// a short net tube behind it, glowing edges, and the tomato itself (googly eyes and all)
+const CUPV = (() => {
+  const A = ARENA, L = A.hx * 2, W = A.hz * 2, H = A.y1 - A.y0, g = new THREE.Group(); g.visible = false; scene.add(g);
+  const canvasTex = (w, h, draw) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+  };
+  const rep = (t, x, y) => { const c = t.clone(); c.repeat.set(x, y); c.needsUpdate = true; return c; };
+  // floor tiles: dark glass with bright seams (as an emissive map, so the seams glow)
+  const seams = canvasTex(128, 128, (x, w, h) => {
+    x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
+    x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 8; x.strokeRect(0, 0, w, h);
+    x.strokeStyle = '#fff'; x.lineWidth = 3; x.strokeRect(0, 0, w, h);
+    x.fillStyle = 'rgba(255,255,255,.5)'; x.fillRect(w / 2 - 2, h / 2 - 2, 4, 4);
+  });
+  for (let t = 0; t < 2; t++) {
+    const s = goalSide(t), tile = rep(seams, L / 20, A.hz / 20);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(L, A.hz).rotateX(-PI / 2), new THREE.MeshStandardMaterial({
+      color: new THREE.Color(0x0e1a28).lerp(new THREE.Color(TEAMS[t].hex), 0.22), roughness: 0.12, metalness: 0.35, transparent: true, opacity: 0.8,
+      emissive: new THREE.Color(TEAMS[t].hex).lerp(WHITE, 0.4).multiplyScalar(0.55), emissiveMap: tile }));
+    m.position.set(A.cx, A.y0, A.cz + s * A.hz / 2); m.receiveShadow = true; g.add(m);
+  }
+  // pitch markings: halfway line, centre circle, a big arc in front of each goal
+  const lineMat = new THREE.MeshBasicMaterial({ color: hdr(0xffffff, 1.4), transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const mk = (geo, x, z, ry = 0) => { const m = new THREE.Mesh(geo.rotateX(-PI / 2), lineMat); m.position.set(x, A.y0 + 0.05, z); m.rotation.y = ry; g.add(m); return m; };
+  mk(new THREE.PlaneGeometry(L, 1.2), A.cx, A.cz); mk(new THREE.RingGeometry(20, 21.4, 72), A.cx, A.cz); mk(new THREE.CircleGeometry(2.4, 24), A.cx, A.cz);
+  for (let t = 0; t < 2; t++) { const s = goalSide(t); mk(new THREE.RingGeometry(52, 53.4, 64, 1, 0, PI), A.cx, A.cz + s * A.hz, s > 0 ? 0 : PI); }
+  // walls: honeycomb glass (a tileable hex grid: hexes with half-width 64 and half-height 56 tile at 192 x 112)
+  const hex = canvasTex(192, 112, (x, w, h) => {
+    x.fillStyle = 'rgba(255,255,255,.10)'; x.fillRect(0, 0, w, h);
+    x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 2.5;
+    for (const [cx, cy] of [[0, 0], [192, 0], [0, 112], [192, 112], [96, 56]]) {
+      x.beginPath(); [[64, 0], [32, 56], [-32, 56], [-64, 0], [-32, -56], [32, -56]].forEach(([dx, dy], i) => i ? x.lineTo(cx + dx, cy + dy) : x.moveTo(cx + dx, cy + dy)); x.closePath(); x.stroke();
+    }
+  });
+  const glass = (t, col = 0x9fe6ff, op = 0.32) => new THREE.MeshBasicMaterial({ color: hdr(col, 1.1), map: t, transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false });
+  for (const sx of [-1, 1]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), glass(rep(hex, W / 14, H / 8)));
+    m.rotation.y = PI / 2; m.position.set(A.cx + sx * A.hx, A.y0 + H / 2, A.cz); g.add(m);
+  }
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(L, W).rotateX(PI / 2), glass(rep(hex, L / 14, W / 8), 0x9fe6ff, 0.12));
+  ceil.position.set(A.cx, A.y1, A.cz); g.add(ceil);
+  // the end walls with their goal holes, the hoops (team colour, they flash on a goal), the net tubes, team banners
+  const hoopMat = [], netMat = [];
+  const net = canvasTex(64, 64, (x, w, h) => {
+    x.strokeStyle = '#fff'; x.lineWidth = 3;
+    x.beginPath(); x.moveTo(0, 0); x.lineTo(w, h); x.moveTo(w, 0); x.lineTo(0, h); x.stroke();
+  });
+  for (let t = 0; t < 2; t++) {
+    const s = goalSide(t), wz = A.cz + s * A.hz, T = TEAMS[t];
+    const sh = new THREE.Shape(); sh.moveTo(-A.hx, 0); sh.lineTo(A.hx, 0); sh.lineTo(A.hx, H); sh.lineTo(-A.hx, H); sh.closePath();
+    const hole = new THREE.Path(); hole.absarc(0, GOAL.y - A.y0, GOAL.r, 0, PI * 2, true); sh.holes.push(hole);
+    const wt = hex.clone(); wt.repeat.set(1 / 14, 1 / 8); wt.needsUpdate = true;      // ShapeGeometry's UVs are metres
+    const wall = new THREE.Mesh(new THREE.ShapeGeometry(sh, 64), glass(wt, new THREE.Color(T.hex).lerp(new THREE.Color(0x9fe6ff), 0.5).getHex(), 0.4));
+    wall.position.set(A.cx, A.y0, wz); if (s < 0) wall.rotation.y = PI; g.add(wall);
+    hoopMat[t] = new THREE.MeshBasicMaterial({ color: hdr(T.hex, 2.6) });
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(GOAL.r, 1.1, 14, 80), hoopMat[t]); hoop.position.set(A.cx, GOAL.y, wz); g.add(hoop);
+    const nt = net.clone(); nt.repeat.set(24, 5); nt.needsUpdate = true;
+    netMat[t] = new THREE.MeshBasicMaterial({ color: hdr(T.hex, 1.3), map: nt, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(GOAL.r, GOAL.r, CUP_TUBE, 48, 1, true).rotateX(PI / 2), netMat[t]);
+    tube.position.set(A.cx, GOAL.y, wz + s * CUP_TUBE / 2); g.add(tube);
+    const bt = net.clone(); bt.repeat.set(8, 8); bt.needsUpdate = true;
+    const back = new THREE.Mesh(new THREE.CircleGeometry(GOAL.r, 48), new THREE.MeshBasicMaterial({ color: hdr(T.hex, 0.9), map: bt, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+    back.position.set(A.cx, GOAL.y, wz + s * CUP_TUBE); g.add(back);
+    const banner = canvasTex(512, 128, (x, w, h) => {
+      x.font = '900 92px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.shadowColor = T.css; x.shadowBlur = 24; x.fillStyle = T.css; x.fillText(T.name, w / 2, h / 2 + 4); x.shadowBlur = 0; x.fillStyle = '#fff'; x.globalAlpha = 0.5; x.fillText(T.name, w / 2, h / 2 + 4);
+    });
+    banner.wrapS = banner.wrapT = THREE.ClampToEdgeWrapping;
+    const bn = new THREE.Mesh(new THREE.PlaneGeometry(64, 16), new THREE.MeshBasicMaterial({ map: banner, transparent: true, color: hdr(0xffffff, 1.5), depthWrite: false, side: THREE.DoubleSide }));
+    bn.position.set(A.cx, GOAL.y + GOAL.r + 16, wz - s * 0.6); bn.rotation.y = s > 0 ? PI : 0; g.add(bn);
+  }
+  // glowing edges round the whole box, and four hover pods under the corners
+  const bars = [], E = 0.7, cx = A.cx, cz = A.cz, y0 = A.y0, y1 = A.y1;
+  const bar = (x0, yA, z0, x1, yB, z1) => bars.push(new THREE.BoxGeometry(Math.abs(x1 - x0) + E, Math.abs(yB - yA) + E, Math.abs(z1 - z0) + E).translate((x0 + x1) / 2, (yA + yB) / 2, (z0 + z1) / 2));
+  for (const y of [y0, y1]) { bar(cx - A.hx, y, cz - A.hz, cx + A.hx, y, cz - A.hz); bar(cx - A.hx, y, cz + A.hz, cx + A.hx, y, cz + A.hz); bar(cx - A.hx, y, cz - A.hz, cx - A.hx, y, cz + A.hz); bar(cx + A.hx, y, cz - A.hz, cx + A.hx, y, cz + A.hz); }
+  for (const x of [cx - A.hx, cx + A.hx]) for (const z of [cz - A.hz, cz + A.hz]) bar(x, y0, z, x, y1, z);
+  g.add(new THREE.Mesh(mergeGeometries(bars), new THREE.MeshBasicMaterial({ color: hdr(0xbff4ff, 2.2) })));
+  const podMat = new THREE.MeshStandardMaterial({ color: 0x2a3440, metalness: 0.7, roughness: 0.3 }), podGlow = new THREE.MeshBasicMaterial({ color: hdr(0x7fe8ff, 3) });
+  for (const x of [cx - A.hx + 25, cx + A.hx - 25]) for (const z of [cz - A.hz + 30, cz + A.hz - 30]) {
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(9, 5, 7, 24), podMat); pod.position.set(x, y0 - 4, z); g.add(pod);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(5.5, 0.6, 8, 32).rotateX(PI / 2), podGlow); ring.position.set(x, y0 - 7.6, z); g.add(ring);
+  }
+  // ripples on the glass where you bump it
+  const ripMat = new THREE.MeshBasicMaterial({ color: hdr(0x9feaff, 2), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const ripples = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48), ripMat.clone()); m.visible = false; g.add(m); return { m, t: 9, s: 1 }; });
+  // the tomato: a ribbed red sphere, a leafy green calyx and stalk, googly eyes and a little smile
+  const ball = new THREE.Group(), body = new THREE.Group(); ball.add(body); g.add(ball);
+  const tg = new THREE.SphereGeometry(BALL.r, 56, 36), tp = tg.attributes.position, tv = new V3();
+  for (let i = 0; i < tp.count; i++) {
+    tv.fromBufferAttribute(tp, i); const n = tv.clone().normalize(), az = Math.atan2(n.z, n.x);
+    tv.multiplyScalar(1 + 0.045 * Math.cos(az * 6) * (1 - n.y * n.y) - 0.07 * Math.max(0, n.y) ** 6); tv.y *= 0.9; tp.setXYZ(i, tv.x, tv.y, tv.z);
+  }
+  tg.computeVertexNormals();
+  const skin = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ color: 0xe5281b, roughness: 0.24, metalness: 0.02, emissive: 0x3a0600 }));
+  skin.castShadow = true; body.add(skin);
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f9a2a, roughness: 0.6, side: THREE.DoubleSide });
+  for (let k = 0; k < 6; k++) {
+    const lf = new THREE.Mesh(new THREE.ConeGeometry(0.75, 3.4, 4).rotateX(PI / 2).translate(0, 0, 1.6), leafMat), a = k / 6 * PI * 2;
+    lf.scale.set(1, 0.25, 1); lf.position.set(0, BALL.r * 0.86, 0); lf.rotation.set(0.32, a, 0, 'YXZ'); body.add(lf);
+  }
+  const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 1.6, 8), leafMat); stalk.position.set(0, BALL.r * 0.86 + 0.8, 0); stalk.rotation.z = 0.25; body.add(stalk);
+  const eyes = [];
+  for (const sd of [1, -1]) {
+    const c = new V3(sd * 1.45, 1.1, BALL.r * 0.83), white = new THREE.Mesh(sphGeo, SHARED.eye); white.scale.setScalar(1.25); white.position.copy(c); body.add(white);
+    const pu = new THREE.Mesh(sphGeo, SHARED.pupil); pu.scale.setScalar(0.62); body.add(pu);
+    eyes.push({ c, pu, p: new V3(), v: new V3() });
+  }
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.16, 6, 20, PI * 0.8), SHARED.pupil); smile.rotation.z = PI * 1.1; smile.position.set(0, -0.55, BALL.r * 0.88); body.add(smile);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(BALL.r, 32).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+  g.add(shadow);
+  return { g, ball, body, eyes, shadow, hoopMat, netMat, ripples, flash: [0, 0], spin: new Q(), sq: 0, sqT: 0, juice: 0 };
+})();
+function cupRipple(p, n, size) {
+  const R = CUPV.ripples.reduce((a, b) => (b.t > a.t ? b : a));
+  R.t = 0; R.s = size; R.m.visible = true; R.m.position.copy(p).addScaledVector(n, 0.1); R.m.lookAt(_cr.copy(R.m.position).add(n));
+}
+
+// ---- collisions with the arena (the player, the bots): floor, ceiling, side walls, end walls with their holes, the
+// rims of the holes, and the net tubes behind them. Writes the push-out direction to CUP_N; returns how deep.
+function cupArenaTouch(p, r) {
+  const A = ARENA; let best = 0;
+  const take = (d, x, y, z) => { if (d > best) { best = d; CUP_N.set(x, y, z); } };
+  take(A.y0 + r - p.y, 0, 1, 0); take(p.y + r - A.y1, 0, -1, 0);
+  take(A.cx - A.hx + r - p.x, 1, 0, 0); take(p.x + r - (A.cx + A.hx), -1, 0, 0);
+  for (let t = 0; t < 2; t++) {
+    const s = goalSide(t), wz = A.cz + s * A.hz, out = s * (p.z - wz);
+    if (out < -r) continue;
+    const dx = p.x - A.cx, dy = p.y - GOAL.y, rr = Math.hypot(dx, dy), ux = rr > 1e-6 ? dx / rr : 0, uy = rr > 1e-6 ? dy / rr : 1;
+    if (out > 0) { take(rr + r - GOAL.r, -ux, -uy, 0); take(out + r - CUP_TUBE, 0, 0, -s); }      // in the tube
+    else if (rr >= GOAL.r) take(out + r, 0, 0, -s);                                                // the wall
+    else { const ex = GOAL.r - rr, d = Math.hypot(ex, out); if (d < r && d > 1e-6) take(r - d, -ux * ex / d, -uy * ex / d, s * out / d); }   // the rim
+  }
+  return best;
+}
+// nose along dir (a unit vector), wings level
+function cupFace(q, dir) {
+  _cf1.crossVectors(dir, YAX);
+  if (_cf1.lengthSq() < 1e-4) return q.setFromUnitVectors(_NZ, dir);
+  _cf1.normalize(); _cf2.crossVectors(_cf1, dir);
+  return q.setFromRotationMatrix(_cfm.makeBasis(_cf1, _cf2, _cf3.copy(dir).negate()));
+}
+
+// ---- in and out of the cup
+function cupEnter() {
+  if (CUPC.on || mode === 'menu') return;
+  if (BOTS.on) setBots(false);
+  if (PHOTO.on) togglePhoto(false);
+  CUPC.on = true; CUPC.online = false; CUPC.cam = false; CUPC.camW = 0;
+  document.body.classList.add('cup'); CUPV.g.visible = true;
+  GND.car = -1; GND.train = -1;
+  cupPractice(); mapT = 0;
+  netSend({ t: 'cup', on: 1 });
+  showMsg(`🍅 SKY CUP\nFly into the tomato: knock it through the ${TEAMS[1 - CUPC.team].name} hoop\nV ball cam · R back to your spot · U leaves`, 4);
+  feed('🍅 ' + ME_TAG() + ' joined the Sky Cup');
+}
+function cupLeave() {
+  if (!CUPC.on) return;
+  netSend({ t: 'cup', on: 0 });
+  cupDropBots(); CUPC.match = null; CUPC.online = false; CUPC.phase = 'wait'; CUPC.on = false;
+  document.body.classList.remove('cup'); CUPV.g.visible = false; cupRing(me, -1); mapT = 0;
+  restart(); showMsg('Back to the city', 1.2);
+}
+function cupDropBots() { for (const b of CUPC.bots) removeRemote(b.id); CUPC.bots = []; }
+// practice: you and a bot against two bots, the match run on this screen
+function cupPractice() {
+  cupDropBots(); CUPC.online = false; CUPC.myId = CUP_ME; CUPC.phase = 'wait'; CUPC.vis.set(0, 0, 0);
+  const M = CUPC.match = new CupMatch(m => cupMsg(m), { minPlayers: 4 });
+  M.join(CUP_ME, myName || 'You');
+  for (let i = 0; i < 3; i++) {
+    const b = newBot('🤖 ');
+    Object.assign(b, { cupBot: true, ready: true, m: 'fly', hp: 100, team: 0, slot: 0, cai: { think: 0, tgt: new V3(), aim: new V3(), rush: false, touchT: 0, hp: new V3(), hq: new Q(), hv: new V3() } });
+    b.F.boost = 1; CUPC.bots.push(b);
+    M.join(b.id, b.base, true);          // the fourth one starts the match
+  }
+}
+function cupGoOnline() {
+  cupDropBots(); CUPC.match = null; CUPC.online = true; CUPC.myId = NET.id; CUPC.phase = 'wait';
+  CUPC.ball = newBall(); CUPC.vis.set(0, 0, 0); CUPC.lastH = -1; CUPC.holdNet = 0;
+  popup('🍅 ONLINE MATCH', '#ff6a4a'); sfx.combo();
+}
+// back to your kick-off spot (start of a match, after a goal, R, or after a crash)
+function cupRespawn() {
+  const k = kickSpot(CUPC.team, CUPC.slot);
+  mode = 'fly'; placeAt(_cs.fromArray(k.p), _cd.fromArray(k.d), 45); P.boost = 1; resetCombat(); launchT = 0; launchCam = 0;
+  CUPC.hold.p.copy(P.pos); CUPC.hold.q.copy(P.q); CUPC.hold.v.copy(P.vel);
+}
+function cupBotSpot(b) {
+  const k = kickSpot(b.team, b.slot), C = b.cai;
+  b.pos.fromArray(k.p); cupFace(b.q, _cd.fromArray(k.d)); b.vel.copy(_cd).multiplyScalar(45); b.prev.copy(b.vel);
+  b.F.omega.set(0, 0, 0); b.F.boost = 1; C.hp.copy(b.pos); C.hq.copy(b.q); C.hv.copy(b.vel); C.think = 0;
+}
+
+// ---- match messages: from the practice match here, or from the relay
+function cupNet(m) {
+  if (!CUPC.on) return;
+  if (m.t === 'cs') {
+    const ro = Array.isArray(m.ro) ? m.ro : [], inIt = ro.some(e => e[0] === NET.id), people = ro.filter(e => !e[4]).length;
+    const live = m.ph !== 'wait' && inIt && people >= 2;
+    if (live && !CUPC.online) cupGoOnline();
+    else if (!live && CUPC.online) { cupPractice(); showMsg('Everyone else left the cup\nPractice with bots till someone joins', 2.5); return; }
+  }
+  if (CUPC.online) cupMsg(m);
+}
+function cupMsg(m) {
+  if (!CUPC.on) return;
+  if (m.t === 'cs') cupState(m);
+  else if (m.t === 'cb') { if (CUPC.online) cupBallNet(m); }
+  else if (m.t === 'cg') cupGoal(m);
+  else if (m.t === 'cot') { showMsg('OVERTIME!\nNext goal wins', 2.5); popup('⏱ OVERTIME', '#ffd24a'); sfx.combo(); }
+  else if (m.t === 'cend') cupEnd(m);
+}
+function cupState(m) {
+  const prev = CUPC.phase, ro = Array.isArray(m.ro) ? m.ro : [];
+  CUPC.phase = String(m.ph); CUPC.score = [num(m.sc?.[0]), num(m.sc?.[1])]; CUPC.clock = num(m.clk, TIMES.match); CUPC.ot = !!m.ot;
+  CUPC.pt = num(m.pt); CUPC.ptAt = performance.now(); CUPC.roster = ro;
+  for (const e of ro) {
+    const team = clamp(Math.round(num(e[1])), 0, 1), slot = clamp(Math.round(num(e[2])), 0, 9);
+    if (e[0] === CUPC.myId) { CUPC.team = team; CUPC.slot = slot; }
+    const r = NET.remotes.get(e[0]); if (r && r.cupBot) { r.team = team; r.slot = slot; }
+  }
+  if (m.ph === 'kick' && prev !== 'kick') cupKickoff();
+  else if (prev === 'wait' && m.ph !== 'wait') cupRespawn();          // joined a match already going
+  if (m.ph === 'play' && prev === 'kick') { showMsg('GO!', 0.8); sfxTone('square', 880, 880, 0.25, 0.08); }
+}
+function cupKickoff() {
+  CUPC.vis.set(0, 0, 0); CUPC.ballIn = false; CUPC.lastN = 0;
+  if (CUPC.online) CUPC.ball = newBall();
+  const b = cupBall(); CUPC.curB.fromArray(b.p); CUPC.prevB.copy(CUPC.curB);
+  cupRespawn();
+  for (const bot of CUPC.bots) cupBotSpot(bot);
+  CUPV.spin.identity(); CUPV.sq = 0.4; CUPV.sqT = 0;
+  puffAt(CUPC.curB, 18, 8, 0xffffff, 4, 0.9); sfx.pickup();
+}
+const cupBall = () => (CUPC.match ? CUPC.match.ball : CUPC.ball);
+const cupPhase = () => (CUPC.match ? CUPC.match.phase : CUPC.phase);
+// the relay's tomato: take it (moved on by about half a round trip), and let the drawn one glide over to it
+const CUP_TMP = newBall();
+function cupBallNet(m) {
+  const p = nums(m.p, 3), v = nums(m.v, 3), h = num(m.h, -1); if (!p || !v) return;
+  if (CUPC.holdNet > 0 && h <= CUPC.lastH) return;               // our hit hasn't come back yet: keep our own tomato
+  if (h > CUPC.lastH && CUPC.lastH >= 0) {
+    if (m.by === CUPC.myId && CUPC.sentAt) { const rtt = (performance.now() - CUPC.sentAt) / 1000; if (rtt < 1) CUPC.lat += (Math.min(0.15, rtt / 2) - CUPC.lat) * 0.3; CUPC.sentAt = 0; }
+    else if (m.by !== CUPC.myId) cupHitFx(p, v, 40, false);       // someone else hit it
+  }
+  CUPC.lastH = Math.max(CUPC.lastH, h); CUPC.holdNet = 0;
+  CUP_TMP.p = p; CUP_TMP.v = v;
+  for (let t = CUPC.lat; t > 1e-4; t -= DT) if (stepBall(CUP_TMP, Math.min(DT, t)) >= 0) break;
+  const b = CUPC.ball;
+  CUPC.vis.x += b.p[0] - CUP_TMP.p[0]; CUPC.vis.y += b.p[1] - CUP_TMP.p[1]; CUPC.vis.z += b.p[2] - CUP_TMP.p[2];
+  if (CUPC.vis.lengthSq() > 30 * 30) CUPC.vis.set(0, 0, 0);
+  b.p = CUP_TMP.p.slice(); b.v = CUP_TMP.v.slice(); CUPC.ballIn = false;
+}
+function cupGoal(m) {
+  const team = clamp(Math.round(num(m.team)), 0, 1), p = nums(m.p, 3) || cupBall().p, at = _cg.fromArray(p), own = !!m.own;
+  CUPC.score = [num(m.sc?.[0]), num(m.sc?.[1])]; CUPC.ballIn = true;
+  CUPV.flash[1 - team] = 1;
+  // SPLAT: tomato everywhere
+  burst(at, 170, 36, [0xff2a1a, 0xff4a2a, 0xd81a10, 0xffd24a, 0x5ad24a], 0.85, 1.7, 2.2, 6);
+  burst(at, 90, 22, [TEAMS[team].hex, 0xffffff], 0.6, 1.4, 3);
+  puffAt(at, 26, 12, 0xff3a2a, 4.5, 1.6);
+  slowT = 1.1; kick(0.5); boom(0.7); sfx.splash(); sfx.combo(); sfxTone('triangle', 523, 1046, 0.6, 0.12, 0.1);
+  const mine = num(m.id) === CUPC.myId, ours = team === CUPC.team, who = String(m.by || '').slice(0, 24);
+  showMsg(`${own ? 'OWN GOAL!' : 'GOAL!'}  ${TEAMS[team].name} +1\n${who ? (own ? 'off ' : '🍅 ') + who : ''}\n${TEAMS[0].name} ${CUPC.score[0]} : ${CUPC.score[1]} ${TEAMS[1].name}`, 3);
+  feed(`🍅 <b style="color:${TEAMS[team].css}">${TEAMS[team].name}</b> ${own ? 'own goal' : 'GOAL'}${who ? ' · ' + esc(who) : ''}`);
+  if (mine && !own) { unlock('cupgoal'); addStyle(600, 'GOAL!', TEAMS[team].css); }
+  else if (ours) popup('⚽ YOUR TEAM SCORES', TEAMS[team].css);
+}
+function cupEnd(m) {
+  const w = Math.round(num(m.win, -1)), sc = [num(m.sc?.[0]), num(m.sc?.[1])], won = w === CUPC.team;
+  showMsg(`FULL TIME\n${w < 0 ? 'A DRAW' : won ? '🏆 YOU WIN THE SKY CUP!' : TEAMS[w].name + ' WIN'}\n${TEAMS[0].name} ${sc[0]} : ${sc[1]} ${TEAMS[1].name}\nNext match in a few seconds · U leaves`, TIMES.end - 0.5);
+  if (won) { unlock('cupwin'); burst(_cg.copy(P.pos).addScaledVector(_cd.set(0, 0, -1).applyQuaternion(P.q), 18), 260, 32, CONFETTI, 0.7, 2.2, 2, 8); boom(0.5); sfx.ring(5); }
+  else sfx.lost();
+}
+
+// ---- every physics step (120 Hz)
+function cupStep(dt) {
+  const M = CUPC.match;
+  if (M) M.tick(dt);                                    // practice: the whole match runs here
+  const ball = cupBall(), ph = cupPhase();
+  if (!M && ph === 'play' && !CUPC.ballIn && stepBall(ball, dt) >= 0) CUPC.ballIn = true;    // online: predict the tomato
+  CUPC.prevB.copy(CUPC.curB); CUPC.curB.fromArray(ball.p);
+  if (CUPC.holdNet > 0) CUPC.holdNet -= dt;
+  if (ph === 'kick' && mode === 'fly') {               // held on your spot till the whistle
+    P.pos.copy(CUPC.hold.p); P.prevPos.copy(P.pos); P.vel.copy(CUPC.hold.v); P.q.copy(CUPC.hold.q); P.omega.set(0, 0, 0);
+  }
+  if ((CUPC.touchT -= dt) <= 0 && ph === 'play' && mode === 'fly') cupTouchMe(ball);
+  for (const b of CUPC.bots) cupBotStep(b, dt, ball, ph);
+}
+function cupTouchMe(ball) {
+  const dx = ball.p[0] - P.pos.x, dy = ball.p[1] - P.pos.y, dz = ball.p[2] - P.pos.z, rr = BALL.r + HIT.reach;
+  if (dx * dx + dy * dy + dz * dz >= rr * rr) return;
+  const A = CUP_A; P.pos.toArray(A.p); P.vel.toArray(A.v);
+  let res;
+  if (CUPC.match) res = CUPC.match.touch(CUP_ME, A.p, A.v, 1, 0);
+  else {
+    res = hitBall(ball, A.p, A.v, 1, 0);
+    if (res) { netSend({ t: 'ct', p: A.p.map(rnd2), v: A.v.map(rnd2), pw: 1 }); CUPC.holdNet = 0.6; CUPC.sentAt = performance.now(); }
+  }
+  if (!res) return;
+  CUPC.touchT = 0.12;
+  P.vel.addScaledVector(_cw.fromArray(res.n), -res.dv);           // you bounce back a little
+  cupHitFx(ball.p, ball.v, res.j, true);
+  if (res.j > 75) popup(res.j > 110 ? 'TOMATO SMASH!' : 'WHACK!', '#ff6a4a');
+}
+// a hit: a juicy thwack and a wobble (louder and bigger the harder it was)
+function cupHitFx(p, v, j, mine) {
+  const k = clamp(j / 90, 0.15, 1.2), at = _co.fromArray(p);
+  CUPV.sq = Math.max(CUPV.sq, Math.min(0.45, 0.1 + j / 260)); CUPV.sqT = 0;
+  if (at.distanceToSquared(P.pos) < 350 * 350) {
+    sfxTone('sine', 150, 60, 0.22, (mine ? 0.2 : 0.09) * k); sfxNoise(0.16, (mine ? 0.18 : 0.07) * k, 'lowpass', 1600, 300);
+    burst(at, Math.round(14 + 30 * k), 8 + 14 * k, [0xff3a2a, 0xffd24a, 0xffffff], 0.5, 0.7, 2.2);
+  }
+  if (mine) kick(0.12 + 0.3 * k);
+}
+
+// ---- the practice bots: one goes for the tomato, the other keeps goal till the tomato comes into its half
+function cupBotStep(b, dt, ball, ph) {
+  const F = b.F, C = b.cai;
+  if (ph === 'kick') { b.pos.copy(C.hp); b.q.copy(C.hq); b.vel.copy(C.hv); F.omega.set(0, 0, 0); cupBotPose(b, dt); return; }
+  if ((C.think -= dt) <= 0) { C.think = 0.1 + Math.random() * 0.1; cupBotThink(b, ball, ph); }
+  if (C.rush && ph === 'play') {                         // going for it: re-aim every step at where we'll meet the tomato
+    _cb.fromArray(ball.p); _cbv.fromArray(ball.v); _cs.copy(_cb).sub(b.pos);
+    const dB = _cs.length(), u = _cs.divideScalar(Math.max(dB, 1e-3)), close = Math.max(25, b.vel.dot(u) - _cbv.dot(u)), t = Math.min(1.2, dB / close);
+    C.tgt.copy(_cbv).multiplyScalar(t).add(_cb); C.tgt.y = Math.max(ARENA.y0 + 1.5, C.tgt.y - 0.5 * BALL.grav * t * t);
+    C.tgt.addScaledVector(C.aim, -BALL.r * 0.35);
+  }
+  _cd.copy(C.tgt).sub(b.pos); const dist = _cd.length(); _cd.divideScalar(Math.max(dist, 1e-3));
+  cupAvoid(b, _cd, dist);
+  const off = botSteer(b, _cd, dist < 150);
+  BINP.throttleUp = true; BINP.brake = false;
+  BINP.boost = F.boost > 0.15 && off < 0.4 && (C.rush || dist > 120);
+  stepFlight(F, BINP, dt);
+  if (C.rush && dist < 45) {                              // close in, a practice bot gets a little extra turn toward the tomato
+    const sp = b.vel.length(); _cw.copy(b.vel).divideScalar(Math.max(sp, 1e-3));
+    const ang = Math.acos(clamp(_cw.dot(_cd), -1, 1)), turn = Math.min(ang, CUP_BOT_TURN * dt);
+    if (ang > 1e-4 && ang < 1.4) { _cq.setFromUnitVectors(_cw, _cs.copy(_cw).lerp(_cd, turn / ang).normalize()); b.vel.applyQuaternion(_cq); b.q.premultiply(_cq); }
+  }
+  const d = cupArenaTouch(b.pos, 0.9);                    // bounce off the glass, nose round onto the new path
+  if (d > 0) {
+    b.pos.addScaledVector(CUP_N, d + 0.01);
+    const vn = b.vel.dot(CUP_N);
+    if (vn < 0) { b.vel.addScaledVector(CUP_N, -vn * 1.6); cupFace(b.q, _cw.copy(b.vel).normalize()); F.omega.set(0, 0, 0); }
+  }
+  if (ph === 'play' && CUPC.match && (C.touchT -= dt) <= 0) {
+    const dx = ball.p[0] - b.pos.x, dy = ball.p[1] - b.pos.y, dz = ball.p[2] - b.pos.z, rr = BALL.r + HIT.reach;
+    if (dx * dx + dy * dy + dz * dz < rr * rr) {
+      const A = CUP_A; b.pos.toArray(A.p); b.vel.toArray(A.v);
+      const res = CUPC.match.touch(b.id, A.p, A.v, 0.85 + 0.2 * Math.random(), 0);
+      if (res) { C.touchT = 0.15; b.vel.addScaledVector(_cw.fromArray(res.n), -res.dv); cupHitFx(ball.p, ball.v, res.j, false); }
+    }
+  }
+  cupBotPose(b, dt);
+}
+function cupBotPose(b, dt) {
+  b.acc.copy(b.vel).sub(b.prev).multiplyScalar(1 / dt); b.prev.copy(b.vel);
+  b.th = b.F.throttle; b.bo = b.F.boosting; b.br = false; b.l = b.F.lift; b.inp.pitch = BINP.pitch; b.inp.roll = BINP.roll;
+}
+function cupBotThink(b, ball, ph) {
+  const C = b.cai, s = goalSide(b.team), A = ARENA;
+  if (ph !== 'play') { C.tgt.fromArray(kickSpot(b.team, b.slot).p); C.tgt.y += 30; C.rush = false; return; }   // drift home for the kick-off
+  _cb.fromArray(ball.p); _cbv.fromArray(ball.v);
+  const sp = Math.max(35, b.vel.length()), t = Math.min(1.5, _cb.distanceTo(b.pos) / (sp + 20));
+  _ct.copy(_cbv).multiplyScalar(t).add(_cb); _ct.y -= 0.5 * BALL.grav * t * t;         // where the tomato will be
+  _ct.set(clamp(_ct.x, A.cx - A.hx + BALL.r, A.cx + A.hx - BALL.r), clamp(_ct.y, A.y0 + BALL.r, A.y1 - BALL.r), clamp(_ct.z, A.cz - A.hz + BALL.r, A.cz + A.hz - BALL.r));
+  const ownHalf = s * (_cb.z - A.cz) > -20;
+  if (b.slot === 0 || ownHalf) {
+    _cg.set(A.cx, GOAL.y, A.cz - s * A.hz);                // their hoop
+    _cd.copy(_cg).sub(_ct).normalize();                     // the way the tomato should go
+    _cs.copy(_ct).sub(b.pos); const L = _cs.length(), along = _cs.dot(_cd) / Math.max(L, 1e-3);
+    if (along > 0.62 || (L < 22 && along > 0.25)) { C.tgt.copy(_ct).addScaledVector(_cd, -BALL.r * 0.55); C.aim.copy(_cd); C.rush = true; }   // lined up behind it: hit it through
+    else if (along > -0.3) { C.tgt.copy(_ct).addScaledVector(_cd, -38); C.rush = false; }      // off to one side: get behind it first
+    else {                                                  // in front of it: loop round wide, then come back through it
+      _cw.crossVectors(_cd, YAX).normalize(); if (_cw.dot(_cs) > 0) _cw.negate();
+      C.tgt.copy(_ct).addScaledVector(_cd, -45).addScaledVector(_cw, 32); C.rush = false;
+    }
+  } else {                                                  // keeper: sweep in front of our hoop, leaning toward the tomato
+    _co.set(A.cx, GOAL.y + 8, A.cz + s * (A.hz - 35));
+    C.tgt.copy(_co).lerp(_cb, 0.2); C.tgt.x += Math.sin(simT * 0.6 + b.id) * 40; C.tgt.y = GOAL.y + 8; C.rush = false;
+  }
+  if (!C.rush) { C.tgt.x += (Math.random() - 0.5) * 2.5; C.tgt.y += (Math.random() - 0.5) * 2.5; }
+}
+// keep clear of the glass unless the target's right there
+function cupAvoid(b, d, dist) {
+  const A = ARENA, m = 24, L = _cw.copy(b.vel).multiplyScalar(0.9).add(b.pos);
+  const px = L.x < A.cx - A.hx + m ? 1 : L.x > A.cx + A.hx - m ? -1 : 0, py = L.y < A.y0 + m * 0.5 ? 1 : L.y > A.y1 - m ? -1 : 0;
+  const pz = L.z < A.cz - A.hz + m ? 1 : L.z > A.cz + A.hz - m ? -1 : 0;
+  if (px || py || pz) d.addScaledVector(_cs.set(px, py, pz), dist < 45 ? 0.35 : 1.3).normalize();
+}
+
+// ---- every frame: draw the tomato (rolling, wobbling, pupils sloshing), its shadow, the hoops, ripples, the HUD
+function cupFrame(dt, alpha) {
+  const V = CUPV, ph = cupPhase(), ball = cupBall();
+  V.ball.visible = V.shadow.visible = ph !== 'goal' && ph !== 'end' && !CUPC.ballIn;
+  CUPC.vis.multiplyScalar(Math.exp(-6 * dt));
+  _cr.lerpVectors(CUPC.prevB, CUPC.curB, alpha).add(CUPC.vis);
+  V.ball.position.copy(_cr);
+  _cbv.fromArray(ball.v);
+  const hs = Math.hypot(_cbv.x, _cbv.z);
+  if (hs > 0.2 && ph === 'play') V.spin.premultiply(_cq.setFromAxisAngle(_cs.set(_cbv.z / hs, 0, -_cbv.x / hs), hs * dt / BALL.r)).normalize();
+  V.body.quaternion.copy(V.spin);
+  V.sqT += dt; V.sq *= Math.exp(-3 * dt);
+  const w = V.sq * Math.sin(V.sqT * 26);
+  V.body.scale.set(1 + w * 0.5, 1 - w, 1 + w * 0.5);
+  // googly pupils: little weights that fall toward "down" as the tomato rolls
+  _cq.copy(V.spin).invert(); _cs.set(0, -1, 0).applyQuaternion(_cq);
+  for (const e of V.eyes) {
+    _cw.copy(_cs).multiplyScalar(0.55); _cw.z = 0;
+    e.v.addScaledVector(_cw.sub(e.p), 90 * dt).multiplyScalar(Math.exp(-4 * dt)); e.p.addScaledVector(e.v, dt);
+    if (e.p.length() > 0.55) e.p.setLength(0.55);
+    e.pu.position.copy(e.c).add(e.p); e.pu.position.z += 0.85;
+  }
+  const h = _cr.y - ARENA.y0;
+  V.shadow.position.set(_cr.x, ARENA.y0 + 0.08, _cr.z); V.shadow.scale.setScalar(0.8 + h * 0.012); V.shadow.material.opacity = 0.42 * smooth(140, 0, h);
+  // a trail of juice when it's really moving
+  if (V.ball.visible && _cbv.lengthSq() > 45 * 45 && (V.juice += dt) > 0.025) {
+    V.juice = 0; _pc.setHex(0xff3a2a).multiplyScalar(2);
+    sparks.emit(_cr, -_cbv.x * 0.05 + (Math.random() - 0.5) * 3, -_cbv.y * 0.05 + (Math.random() - 0.5) * 3, -_cbv.z * 0.05 + (Math.random() - 0.5) * 3, _pc, 1.6, 0.5);
+  }
+  for (let t = 0; t < 2; t++) {
+    V.flash[t] = Math.max(0, V.flash[t] - dt * 0.6);
+    const f = V.flash[t] * (0.6 + 0.4 * Math.sin(performance.now() / 60));
+    V.hoopMat[t].color.setHex(TEAMS[t].hex).multiplyScalar(2.6 + 3.5 * f);
+    V.netMat[t].color.setHex(TEAMS[t].hex).multiplyScalar(1.3 + 1.6 * f);
+  }
+  for (const R of V.ripples) {
+    if (!R.m.visible) continue;
+    R.t += dt; const k = R.t / 0.7;
+    if (k >= 1) { R.m.visible = false; continue; }
+    R.m.scale.setScalar(1 + k * R.s); R.m.material.opacity = 0.9 * (1 - k);
+  }
+  if (ph === 'kick') {                                     // kick-off countdown
+    const left = CUPC.match ? CUPC.match.t : CUPC.pt - (performance.now() - CUPC.ptAt) / 1000, n = Math.max(1, Math.ceil(left));
+    if (n !== CUPC.lastN) { CUPC.lastN = n; showMsg(`${n}\nYou're ${TEAMS[CUPC.team].name}: score in the ${TEAMS[1 - CUPC.team].name} hoop`, 9999); sfxTone('square', 440, 440, 0.12, 0.05); }
+  } else if (CUPC.lastN) { CUPC.lastN = 0; if (msgT > 100) showMsg('GO!', 0.8); }
+  cupBoard();
+}
+function cupClock() {
+  let c = CUPC.match ? CUPC.match.clock : CUPC.clock;
+  const ot = CUPC.match ? CUPC.match.ot : CUPC.ot;
+  if (!CUPC.match && CUPC.phase === 'play') { const e = (performance.now() - CUPC.ptAt) / 1000; c = ot ? c + e : Math.max(0, c - e); }
+  const s = ot ? Math.floor(c) : Math.ceil(c);
+  return (ot ? '+' : '') + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+function cupBoard() {
+  const sc = CUPC.match ? CUPC.match.score : CUPC.score, ph = cupPhase(), T = TEAMS;
+  const html = `<span style="color:${T[0].css}">${T[0].name}</span> <b>${sc[0]}</b> <span style="opacity:.6">${cupClock()}</span> <b>${sc[1]}</b> <span style="color:${T[1].css}">${T[1].name}</span>`;
+  const sub = `${CUPC.online ? 'ONLINE' : 'PRACTICE vs BOTS'} · you're <b style="color:${T[CUPC.team].css}">${T[CUPC.team].name}</b>` +
+    (ph === 'play' && (CUPC.match ? CUPC.match.ot : CUPC.ot) ? ' · OVERTIME: next goal wins' : ph === 'wait' ? ' · waiting for players' : '') + (CUPC.cam ? ' · ball cam' : '');
+  if (html !== CUPC.bHtml) { CUPC.bHtml = html; $('cupBoard').innerHTML = html; }
+  if (sub !== CUPC.bSub) { CUPC.bSub = sub; $('cupSub').innerHTML = sub; }
+}
+// ball cam: the camera sits behind you on the line from the tomato, so the tomato is always ahead
+function cupCam(dt) {
+  CUPC.camW += ((CUPC.cam && mode === 'fly' && CUPV.ball.visible ? 1 : 0) - CUPC.camW) * damp(5, dt);
+  if (CUPC.camW < 0.002) return;
+  _cs.copy(renderPos).sub(CUPV.ball.position); const L = _cs.length();
+  if (L < 1) return;
+  _cs.divideScalar(L);
+  CUPC.camDir.lerp(_cs, damp(6, dt)).normalize();
+  _cw.copy(renderPos).addScaledVector(CUPC.camDir, 12 * GFX.camDist).y += 3.2;
+  camera.position.lerp(_cw, CUPC.camW);
+  _look.lerp(CUPV.ball.position, CUPC.camW * 0.85);
+  _up.lerp(YAX, CUPC.camW).normalize();
+}
+// the radar in the cup: the arena from above, turned the way you look
+function cupMap() {
+  const g = mapCtx, W = 200, A = ARENA, S = (W - 34) / (A.hz * 2);
+  camera.getWorldDirection(_mv); const yaw = Math.atan2(-_mv.x, -_mv.z);
+  g.clearRect(0, 0, W, W); g.save();
+  g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 1, 0, PI * 2); g.fillStyle = 'rgba(8,16,28,0.7)'; g.fill(); g.clip();
+  g.translate(W / 2, W / 2); g.rotate(yaw);
+  const X = x => (x - A.cx) * S, Y = z => (z - A.cz) * S;
+  for (let t = 0; t < 2; t++) {
+    const s = goalSide(t);
+    g.fillStyle = TEAMS[t].css + '33'; g.fillRect(X(A.cx - A.hx), s > 0 ? 0 : Y(A.cz - A.hz), A.hx * 2 * S, A.hz * S);
+    g.fillStyle = TEAMS[t].css; g.fillRect(X(A.cx - GOAL.r), Y(A.cz + s * A.hz) - (s > 0 ? 0 : 5), GOAL.r * 2 * S, 5);
+  }
+  g.strokeStyle = 'rgba(190,240,255,.7)'; g.lineWidth = 1.5; g.strokeRect(X(A.cx - A.hx), Y(A.cz - A.hz), A.hx * 2 * S, A.hz * 2 * S);
+  g.beginPath(); g.moveTo(X(A.cx - A.hx), 0); g.lineTo(X(A.cx + A.hx), 0); g.stroke(); g.beginPath(); g.arc(0, 0, 20 * S, 0, PI * 2); g.stroke();
+  for (const r of NET.remotes.values()) if (r.ready && cupSees(r)) {
+    g.fillStyle = TEAMS[cupTeamOf(r)].css; g.beginPath(); g.arc(X(r.pos.x), Y(r.pos.z), 4, 0, PI * 2); g.fill();
+  }
+  if (CUPV.ball.visible) {
+    const b = CUPV.ball.position, k = 1 + (b.y - A.y0) / 60;
+    g.fillStyle = '#ff3a2a'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(X(b.x), Y(b.z), 5 * k, 0, PI * 2); g.fill(); g.stroke();
+  }
+  g.translate(X(P.pos.x), Y(P.pos.z)); g.rotate(-yaw);
+  g.fillStyle = '#fff'; g.strokeStyle = TEAMS[CUPC.team].css; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(0, -7); g.lineTo(-5, 5); g.lineTo(5, 5); g.closePath(); g.fill(); g.stroke();
+  g.restore();
+  g.strokeStyle = 'rgba(184,240,255,.6)'; g.lineWidth = 2; g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 1, 0, PI * 2); g.stroke();
+}
+
 let acc = 0, last = performance.now();
 // rolling per-section CPU times (ms), read by the adaptive resolution and by tests via __game.PROF
 const PROF = { phys: 0, fun: 0, render: 0, frame: 16, sec: {} };
@@ -6057,7 +6612,8 @@ function frame(now) {
   drawLimbs(me); drawShield(dt, me.group.position);
   const tz = Math.min(1, Math.tan(camera.fov * PI / 360) / Math.tan(GFX.fovBase * PI / 360));   // tags keep their size through the kill-cam zoom
   for (const r of NET.remotes.values()) {
-    r.C.group.visible = r.tag.visible = r.ready;
+    r.C.group.visible = r.tag.visible = r.ready && cupSees(r);   // Sky Cup players only see each other, and the park only the park
+    cupRing(r.C, r.ready && CUPC.on && cupSees(r) ? (r.cupBot ? r.team : (r.cu || 1) - 1) : -1);
     if (!r.ready) continue;
     r.C.group.position.copy(r.pos); r.C.group.quaternion.copy(r.q);
     if (!charLod(r.C, r.pos)) drawLimbs(r.C);
@@ -6065,6 +6621,7 @@ function frame(now) {
     if (r.m === 'fly' && ((r.hp ?? 100) < 45 || r.rage)) damageSmoke(r, dt);
     if (r.m === 'slide' && Math.random() < dt * 20) dustBurst(r.pos, 1, 10);
   }
+  if (CUPC.on) cupFrame(paused ? 0 : dt, acc / DT);
   updateCamera(dt); cullDetail(camera.position);
   updateStreaks(); updateDust(dt); updateWaves(dt);
   sun.position.copy(renderPos).addScaledVector(SUN_DIR, 500); sun.target.position.copy(renderPos);
@@ -6097,7 +6654,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, pipes, PIPE, pipeAt, pipeTouch, pipeLocal, PL, stepFlight, physicsStep, placeAt, BUMP, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, chat, CHAT, FEED, AUDIO: () => audio, AWAY, spawnRammer, WING, callWing, LOOT, dropLoot, PERK, PERKS, offerPerks, takePerk, perk, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { CUPC, CUPV, cupEnter, cupLeave, cupArenaTouch, cupStep, cupPractice, cupNet, cupMsg, ARENA, BALL, GOAL, P, PHYS, rings, pipes, PIPE, pipeAt, pipeTouch, pipeLocal, PL, stepFlight, physicsStep, placeAt, BUMP, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, chat, CHAT, FEED, AUDIO: () => audio, AWAY, spawnRammer, WING, callWing, LOOT, dropLoot, PERK, PERKS, offerPerks, takePerk, perk, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

@@ -502,13 +502,36 @@ function speckle(g, x, y, w, h, n, a, light) {
     for (let i = 0; i < pa.count; i++) uv.setXY(i, pa.getX(i) / CITY.pitch, -pa.getZ(i) / CITY.pitch);   // world-anchored, one texture tile per block
     const ground = new THREE.Mesh(geo, groundM); ground.receiveShadow = true; scene.add(ground);
   }
-  // the park lawn: mowing stripes are a great speed reference
-  const lawn = canvasTex(256, 256, (g, W) => {
-    g.fillStyle = '#5b8838'; g.fillRect(0, 0, W, W); g.fillStyle = '#679541'; g.fillRect(0, 0, W / 2, W / 2); g.fillRect(W / 2, W / 2, W / 2, W / 2);
-    speckle(g, 0, 0, W, W, 6000, 0.12); speckle(g, 0, 0, W, W, 2500, 0.08, true);
+  // the park lawn: a mown checkerboard is a great speed reference. Each square is mown the other way from its
+  // neighbours (fine mower lines along it), the squares shade into each other a little, and the blades are speckled in
+  const lawn = canvasTex(512, 512, (g, W) => {
+    const H = W / 2;
+    for (const [x, y, light] of [[0, 0, 1], [H, H, 1], [H, 0, 0], [0, H, 0]]) {
+      g.fillStyle = light ? '#66933f' : '#5a8637'; g.fillRect(x, y, H, H);
+      for (let k = 0; k < H; k += 4) {                       // mower lines: along x in light squares, along y in dark ones
+        g.fillStyle = `rgba(${k % 8 ? '255,255,220,.035' : '0,0,0,.04'})`;
+        if (light) g.fillRect(x, y + k, H, 2); else g.fillRect(x + k, y, 2, H);
+      }
+    }
+    for (const e of [0, H]) {                                  // soft seams between the squares
+      for (const [x, y, w, h] of [[e - 3, 0, 6, W], [0, e - 3, W, 6]]) { g.fillStyle = 'rgba(96,140,60,.35)'; g.fillRect(x, y, w, h); }
+    }
+    speckle(g, 0, 0, W, W, 16000, 0.12); speckle(g, 0, 0, W, W, 7000, 0.08, true);
   });
-  const pw = PARK_IN.x1 - PARK_IN.x0, pd = PARK_IN.z1 - PARK_IN.z0; lawn.repeat.set(pw / 22, pd / 22);
-  const park = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), new THREE.MeshLambertMaterial({ map: lawn }));
+  const pw = PARK_IN.x1 - PARK_IN.x0, pd = PARK_IN.z1 - PARK_IN.z0; lawn.repeat.set(pw / 44, pd / 44);
+  // big soft colour patches over the whole park (richer and paler grass, a few sun-dried spots), in the vertex colours
+  const lawnGeo = new THREE.PlaneGeometry(pw, pd, Math.ceil(pw / 10), Math.ceil(pd / 10)), lp = lawnGeo.attributes.position, lc = new Float32Array(lp.count * 3);
+  const hash = (i, j) => { const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return h - Math.floor(h); };
+  const vnoise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
+    return (hash(i, j) * (1 - sx) + hash(i + 1, j) * sx) * (1 - sz) + (hash(i, j + 1) * (1 - sx) + hash(i + 1, j + 1) * sx) * sz; };
+  for (let i = 0; i < lp.count; i++) {
+    const x = lp.getX(i) + (PARK_IN.x0 + PARK_IN.x1) / 2, z = -lp.getY(i) + (PARK_IN.z0 + PARK_IN.z1) / 2;
+    const n = vnoise(x / 160, z / 160) * 0.65 + vnoise(x / 45 + 7.3, z / 45 + 2.1) * 0.35, dry = smooth(0.66, 0.85, vnoise(x / 90 + 31, z / 90 + 17));
+    const k = 0.86 + 0.2 * n;
+    lc.set([k * (1 + 0.16 * dry), k * (1 + 0.06 * dry), k * (1 - 0.22 * dry)], i * 3);
+  }
+  lawnGeo.setAttribute('color', new THREE.BufferAttribute(lc, 3));
+  const park = new THREE.Mesh(lawnGeo, new THREE.MeshLambertMaterial({ map: lawn, vertexColors: true }));
   park.rotation.x = -PI / 2; park.position.set((PARK_IN.x0 + PARK_IN.x1) / 2, 0, (PARK_IN.z0 + PARK_IN.z1) / 2); park.receiveShadow = true; scene.add(park);
   // low stone wall around the park (decoration only)
   const wallM = new THREE.MeshLambertMaterial({ color: 0x9a948a });

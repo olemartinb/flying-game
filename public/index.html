@@ -841,6 +841,144 @@ RING_DEFS.forEach((d, i) => {
   rings.push({ pos, quat, qinv: quat.clone().invert(), R: d.R, mesh, finish: !!d.finish });
 });
 
+// ===================== PIPES =====================
+// Hollow tubes to fly through, big and small, open at both ends. The walls are solid: you bounce off them like any
+// wall, a little slicker. A pipe is a centre line (a polyline sampled from a smooth curve), an inner radius R and a
+// wall w thick. In the pipe's own terms a point is (s, ρ): how far along the centre line, and how far out from it.
+// The wall is then the rectangle 0 ≤ s ≤ L, R ≤ ρ ≤ R + w, so the inside, the outside and the rims at the openings
+// are all one closest-point test. Fly one end to end for style points (more for the small ones), more if you never touch it.
+const PIPE_DEFS = [
+  { name: 'BIG BORE', R: 20, w: 2, col: 0x2a9d8f, glow: 0x8ffff0, pts: [[320, 55, -600], [320, 55, -1000]] },
+  { name: 'THE SNAKE', R: 14, w: 1.6, col: 0x8e5bd6, glow: 0xf0c8ff,
+    pts: [[-238, 42, -400], [-248, 46, -500], [-232, 54, -620], [-248, 56, -740], [-232, 50, -860], [-244, 44, -980], [-238, 40, -1070]] },
+  { name: 'THE DROP', R: 10, w: 1.4, col: 0xd94a3d, glow: 0xffc4a8,           // dive in at the top, shoot out sideways (or the other way round)
+    pts: [[290, 182, 0], [290, 140, 0], [290, 100, 0], [290, 72, 0],
+      ...[15, 30, 45, 60, 75].map(a => [290, 72 - 36 * Math.sin(a * PI / 180), -36 + 36 * Math.cos(a * PI / 180)]),
+      [290, 36, -36], [290, 36, -75], [290, 36, -115]] },
+  { name: 'NEEDLE', R: 6, w: 1, col: 0xf08a24, glow: 0xffe0a0, pts: [[-108, 34, 112], [-108, 34, 72]] },
+  { name: 'NEEDLE II', R: 5, w: 1, col: 0xf08a24, glow: 0xffe0a0, pts: [[-122, 44, -6], [-122, 44, -46]] },
+  { name: 'NEEDLE III', R: 4.2, w: 0.9, col: 0xf08a24, glow: 0xffe0a0, pts: [[-136, 54, -124], [-136, 54, -164]] },
+];
+const pipes = [];
+{
+  const stripe = (base, band) => canvasTex(64, 256, (g, w, h) => {   // u runs along the pipe (one band per tile), v round it
+    g.fillStyle = base; g.fillRect(0, 0, w, h); speckle(g, 0, 0, w, h, 500, 0.1);
+    g.fillStyle = band; g.fillRect(0, 0, 7, h); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(7, 0, 2, h);
+    g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(0, h * 0.1, w, h * 0.06);
+  });
+  const glowTex = canvasTex(64, 8, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.fillRect(28, 0, 8, h); }, false);
+  const legMat = new THREE.MeshLambertMaterial({ color: 0x8c949c });
+  for (const d of PIPE_DEFS) {
+    const curve = new THREE.CatmullRomCurve3(d.pts.map(p => new V3(...p)), false, 'centripetal');
+    const L0 = curve.getLength(), n = d.pts.length === 2 ? 1 : Math.max(8, Math.ceil(L0 / 3));
+    const P0 = curve.getSpacedPoints(n);
+    const seg = [];
+    let s = 0;
+    for (let i = 0; i < n; i++) {
+      const a = P0[i], dir = P0[i + 1].clone().sub(a), len = dir.length(); dir.divideScalar(len);
+      seg.push({ a, d: dir, len, s0: s, mid: a.clone().addScaledVector(dir, len / 2) }); s += len;
+    }
+    const box = new THREE.Box3().setFromPoints(P0).expandByScalar(d.R + d.w);
+    const pp = { name: d.name, R: d.R, w: d.w, L: s, seg, box, curve, pts: P0, lip: hdr(d.glow, 2.2) };
+    pipes.push(pp);
+    // the outside: painted steel with a seam every 12 m; the inside: darker, with a band of light every 12 m
+    const bands = Math.max(1, Math.round(s / 12)), tube = Math.max(8, Math.ceil(s / 3));
+    const outT = stripe('#' + new THREE.Color(d.col).getHexString(), 'rgba(0,0,0,.28)'); outT.repeat.set(bands, 3);
+    const inT = stripe('#' + new THREE.Color(d.col).multiplyScalar(0.45).getHexString(), 'rgba(0,0,0,.2)'); inT.repeat.set(bands, 3);
+    const gT = glowTex.clone(); gT.repeat.set(bands, 1); gT.needsUpdate = true;
+    const outer = new THREE.Mesh(new THREE.TubeGeometry(curve, tube, d.R + d.w, 40, false), new THREE.MeshLambertMaterial({ map: outT }));
+    outer.castShadow = outer.receiveShadow = true; scene.add(outer);
+    const inner = new THREE.Mesh(new THREE.TubeGeometry(curve, tube, d.R, 40, false),
+      new THREE.MeshLambertMaterial({ map: inT, side: THREE.BackSide, emissive: hdr(d.glow, 1.2), emissiveMap: gT }));
+    inner.receiveShadow = true; scene.add(inner);
+    // the openings: a flat rim and a glowing lip, so you can find the way in from far off
+    const rimG = new THREE.RingGeometry(d.R, d.R + d.w, 48), lipG = new THREE.TorusGeometry(d.R + d.w * 0.5, d.w * 0.6, 8, 56);
+    const rimM = new THREE.MeshLambertMaterial({ color: d.col, side: THREE.DoubleSide }), lipM = new THREE.MeshBasicMaterial({ color: pp.lip });
+    for (const [at, t] of [[P0[0], seg[0].d], [P0[n], seg[n - 1].d]]) {
+      const q = new Q().setFromUnitVectors(new V3(0, 0, 1), t);
+      for (const [g, m] of [[rimG, rimM], [lipG, lipM]]) { const o = new THREE.Mesh(g, m); o.position.copy(at); o.quaternion.copy(q); scene.add(o); }
+    }
+    // legs down to the lawn under the level parts (a vertical drop hangs off its elbow)
+    const legR = Math.max(0.7, d.R * 0.08), legs = Math.max(1, Math.round(s / 70));
+    for (let k = 0; k < legs; k++) {
+      const u = (k + 0.5) / legs, p = curve.getPointAt(u), t = curve.getTangentAt(u);
+      if (Math.abs(t.y) > 0.5) continue;
+      const h = p.y - (d.R + d.w) * Math.sqrt(1 - t.y * t.y) - 0.3;   // up to the underside
+      if (h > 4) addPillar(p.x, p.z, legR, h, legMat);
+    }
+  }
+}
+// where p sits in pipe pp: s along it, rho out from the centre line, u the unit vector out (rho's direction) and t the
+// direction along it there. The first and last pieces run on past the openings, so s < 0 or s > L outside them.
+const PL = { s: 0, rho: 0, u: new V3(), t: new V3(), c: new V3() }, PL2 = { s: 0, rho: 0, u: new V3(), t: new V3(), c: new V3() };
+function pipeLocal(pp, p, out, r = 0) {
+  const S = pp.seg, n = S.length, lim = pp.R + pp.w + r + 1;
+  let best = Infinity, bi = -1, bt = 0;
+  for (let i = 0; i < n; i++) {
+    const g = S[i];
+    if (i > 0 && i < n - 1) { const m = g.len / 2 + lim; if (p.distanceToSquared(g.mid) > m * m) continue; }
+    let t = (p.x - g.a.x) * g.d.x + (p.y - g.a.y) * g.d.y + (p.z - g.a.z) * g.d.z;
+    if (i > 0 && t < 0) t = 0; if (i < n - 1 && t > g.len) t = g.len;
+    const dx = p.x - g.a.x - g.d.x * t, dy = p.y - g.a.y - g.d.y * t, dz = p.z - g.a.z - g.d.z * t, d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 < best) { best = d2; bi = i; bt = t; }
+  }
+  if (bi < 0 || best > lim * lim) return false;      // nowhere near it (and the pieces skipped above can't be nearer)
+  const g = S[bi];
+  out.c.copy(g.a).addScaledVector(g.d, bt); out.t.copy(g.d);
+  out.u.subVectors(p, out.c);
+  const along = out.u.dot(g.d);                     // at a joint the nearest point is the corner: split off the bit along the pipe
+  out.u.addScaledVector(g.d, -along); out.s = g.s0 + bt + along;
+  out.rho = out.u.length();
+  if (out.rho > 1e-6) out.u.divideScalar(out.rho);
+  else if (Math.abs(g.d.y) < 0.9) out.u.set(0, 1, 0).addScaledVector(g.d, -g.d.y).normalize();   // on the centre line: any way out will do
+  else out.u.set(1, 0, 0);
+  return true;
+}
+// how deep a ball (p, r) is in pipe pp's wall; the wall's outward normal goes to PIPE_N. prev picks the side it came in
+// from if its centre is already inside the wall.
+const PIPE_N = new V3();
+function pipeTouch(pp, p, r, prev) {
+  const B = pp.box;
+  if (p.x < B.min.x - r || p.x > B.max.x + r || p.y < B.min.y - r || p.y > B.max.y + r || p.z < B.min.z - r || p.z > B.max.z + r) return 0;
+  if (!pipeLocal(pp, p, PL, r)) return 0;
+  const { R, w, L } = pp, cs = clamp(PL.s, 0, L), cr = clamp(PL.rho, R, R + w), ds = PL.s - cs, dr = PL.rho - cr, d2 = ds * ds + dr * dr;
+  if (d2 >= r * r) return 0;
+  if (d2 > 1e-10) { const d = Math.sqrt(d2); PIPE_N.copy(PL.t).multiplyScalar(ds / d).addScaledVector(PL.u, dr / d); return r - d; }
+  // centre inside the wall itself: out through the face it came in by (or the nearest one)
+  let ps = PL.s, pr = PL.rho;
+  if (prev && pipeLocal(pp, prev, PL2, r)) { ps = PL2.s; pr = PL2.rho; }
+  let fd = Infinity, k = 0;
+  for (let any = 0; any < 2 && fd === Infinity; any++) {
+    if ((any || pr <= R) && PL.rho - R < fd) { fd = PL.rho - R; k = 0; }
+    if ((any || pr >= R + w) && R + w - PL.rho < fd) { fd = R + w - PL.rho; k = 1; }
+    if ((any || ps <= 0) && PL.s < fd) { fd = PL.s; k = 2; }
+    if ((any || ps >= L) && L - PL.s < fd) { fd = L - PL.s; k = 3; }
+  }
+  if (k === 0) PIPE_N.copy(PL.u).negate(); else if (k === 1) PIPE_N.copy(PL.u); else if (k === 2) PIPE_N.copy(PL.t).negate(); else PIPE_N.copy(PL.t);
+  return fd + r;
+}
+// the pipe p is flying inside (between the openings, inside the wall), or -1
+function pipeAt(p) {
+  for (let i = 0; i < pipes.length; i++) {
+    const pp = pipes[i], B = pp.box;
+    if (p.x < B.min.x || p.x > B.max.x || p.y < B.min.y || p.y > B.max.y || p.z < B.min.z || p.z > B.max.z) continue;
+    if (pipeLocal(pp, p, PL) && PL.rho < pp.R && PL.s > 0 && PL.s < pp.L) return i;
+  }
+  return -1;
+}
+// is (x, z) under a pipe low enough for a tree to grow into it (or right next to one of its legs)?
+function underPipe(x, z, m) {
+  for (const pp of pipes) for (const g of pp.seg) {
+    const ex = g.a.x + g.d.x * g.len, ez = g.a.z + g.d.z * g.len, dx = ex - g.a.x, dz = ez - g.a.z, L2 = dx * dx + dz * dz;
+    const t = L2 > 1e-6 ? clamp(((x - g.a.x) * dx + (z - g.a.z) * dz) / L2, 0, 1) : 0;
+    const bottom = g.a.y + g.d.y * g.len * t - (pp.R + pp.w);
+    if (bottom < 34 && Math.hypot(x - g.a.x - dx * t, z - g.a.z - dz * t) < pp.R + pp.w + m) return true;
+  }
+  return false;
+}
+// the pipe you are in (-1: none), which end you came in by (0: the start, 1: the far end), how long you've been in
+const PIPE = { in: -1, from: 0, t: 0, push: 6, done: new Set((() => { try { return JSON.parse(LS.getItem('carrotPipes') || '[]'); } catch { return []; } })()) };
+
 // ===================== SKY TRAIN =====================
 // an elevated loop on pillars over the four roads around the park. Land on the roof and it carries you;
 // walk car to car, hold SPACE to launch off. Standing on the track when it comes round is a bad idea.
@@ -1027,6 +1165,7 @@ function hitsWorld(p, r) {
     if (dx * dx + dz * dz < rr * rr && p.y < c.h + r) return true;
   }
   if (TRAIN.grace <= 0 && trainAt(p, r) >= 0) return true;
+  for (const pp of pipes) if (pipeTouch(pp, p, r, null) > 0) return true;
   // rings are ghosts: no collision, they only count when you fly through
   return false;
 }
@@ -1076,6 +1215,7 @@ function touchWorld(p, r, prev) {
     else { la = lc = 0; ly = 1; depth = r - eu; }
     if (take(depth, s * la + c * lc, ly, c * la - s * lc, 'train')) { trainCarry(k, p, TOUCH_W.sv); TOUCH_W.sv.divideScalar(DT); }   // how fast the car moves there
   }
+  for (const pp of pipes) { const d = pipeTouch(pp, p, r, prev); if (d > 0) take(d, PIPE_N.x, PIPE_N.y, PIPE_N.z, 'pipe'); }
   return best;
 }
 // highest walkable surface under p (ground, box tops, pillar tops), only surfaces at or below p
@@ -1148,6 +1288,7 @@ function distToCourse(x, z) {
     const edge = Math.min(x - PARK_IN.x0, PARK_IN.x1 - x, z - PARK_IN.z0, PARK_IN.z1 - z) < 20;
     if (!edge && Math.sin(x * 0.012) * Math.cos(z * 0.01) + Math.sin((x + z) * 0.021) * 0.5 < 0.2) continue;   // clumps
     if (distToCourse(x, z) < 45) continue;                                                                  // keep the racing line clear
+    if (underPipe(x, z, 6)) continue;
     if ((x - LAKE.x) ** 2 + (z - LAKE.z) ** 2 < (LAKE.r + 12) ** 2) continue;
     if (MUSH.some(([mx, mz, , R]) => (x - mx) ** 2 + (z - mz) ** 2 < (R + 6) ** 2)) continue;
     if (boxesNear(x, z, 8).some(b => x > b.min.x - 6 && x < b.max.x + 6 && z > b.min.z - 6 && z < b.max.z + 6)) continue;
@@ -2189,7 +2330,7 @@ function placeAt(pos, dir, speed) {
     P.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, fwd.clone().negate()));
   } else P.q.setFromUnitVectors(new V3(0, 0, -1), fwd);
   P.vel.copy(fwd).multiplyScalar(speed); P.prevVel.copy(P.vel);
-  P.omega.set(0, 0, 0); P.throttle = PHYS.cruiseThrottle; P.acc.set(0, 0, 0); TURN.t = 0;
+  P.omega.set(0, 0, 0); P.throttle = PHYS.cruiseThrottle; P.acc.set(0, 0, 0); TURN.t = 0; PIPE.in = -1;
   camQ.copy(P.q);
 }
 function restart() {
@@ -2214,7 +2355,7 @@ function respawn() {
   mode = 'fly'; showMsg(''); resetCombat();
 }
 function crash() {
-  mode = 'crash'; crashT = 2.8;
+  mode = 'crash'; crashT = 2.8; PIPE.in = -1;
   crashSpin.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(4 + P.speed * 0.08);
   P.vel.multiplyScalar(-0.25);
   P.vel.y = Math.abs(P.vel.y) + 6;
@@ -2225,18 +2366,18 @@ function crash() {
 // Only the speed straight into the surface counts, so scraping along a wall flat out is a scrape, not a splat.
 // What a hit costs is speed, a share of what you had: almost nothing for a graze, 40% for a dead-on hit. You keep
 // control throughout; the nose just swings round onto your new path. A really hard hit also breaks the combo.
-const BUMP = { crashV: 400 / 3.6, loss: 0.4, e: 0.6, t: 9, fxT: 0, sparkT: 0, direct: 0, last: null };
+const BUMP = { crashV: 400 / 3.6, loss: 0.4, pipeLoss: 0.25, e: 0.6, t: 9, fxT: 0, sparkT: 0, direct: 0, last: null };
 const BONKS = ['OOF!', 'BONK!', 'THUNK!', 'WHAM!'], DEBRIS = [0xd8d2c6, 0xa49e94, 0x6f6a64, 0xfff6e0];
 const _kv = new V3(), _kf = new V3(), _ka = new V3(), _kcp = new V3(), _kq = new Q(), _kn = new V3();
 // the velocity (vel, in place) after hitting a surface with outward normal n that moves at sv. You leave at a shallower
 // angle than you came in (e: the share of the speed into it that comes back out) and keep most of your speed.
 // Returns the speed into the surface (m/s); BUMP.direct says how direct the hit was (0 = grazing .. 1 = dead-on).
-function bounceVel(vel, n, sv) {
+function bounceVel(vel, n, sv, loss = BUMP.loss) {
   _kv.copy(vel).sub(sv);
   const sp = _kv.length(), vn = -_kv.dot(n);
   if (vn <= 0 || sp < 1e-6) { BUMP.direct = 0; return 0; }
   BUMP.direct = vn / sp;
-  _kv.addScaledVector(n, vn * (1 + BUMP.e)).setLength(sp * (1 - BUMP.loss * BUMP.direct));
+  _kv.addScaledVector(n, vn * (1 + BUMP.e)).setLength(sp * (1 - loss * BUMP.direct));
   vel.copy(_kv).add(sv);
   return vn;
 }
@@ -2271,7 +2412,8 @@ function bumpFx(vn, cp, vt, kind) {
   if (s > 0.06 && BUMP.fxT <= 0) {
     BUMP.fxT = 0.15;
     kick(0.12 + 0.8 * s); boom(0.1 + 0.6 * s); sfxTone('triangle', 170, 55, 0.18, 0.08 + 0.2 * s);
-    if (kind === 'ground' && overLake(cp)) splashAt(cp, Math.round(15 + 45 * s));
+    if (kind === 'pipe') { sfxTone('square', 740, 700, 0.3, 0.03 + 0.08 * s); sfxTone('triangle', 1110, 1050, 0.45, 0.03 + 0.06 * s, 0.02); burst(cp, Math.round(12 + 40 * s), 6 + 14 * s, [0xffd27a, 0xffa040, 0xffffff], 0.3, 0.5, 2.4); }   // clang
+    else if (kind === 'ground' && overLake(cp)) splashAt(cp, Math.round(15 + 45 * s));
     else { burst(cp, Math.round(10 + 50 * s), 5 + 16 * s, DEBRIS, 0.45, 1.1, 1, 2); if (kind === 'ground' || kind === 'roof') dustBurst(cp, Math.round(8 + 30 * s), 6 + 20 * s); }
     if (s > 0.4) popup(BONKS[(Math.random() * BONKS.length) | 0], '#ff9a6a');
   }
@@ -2289,10 +2431,10 @@ function bumpWorld() {
     P.pos.addScaledVector(n, d + 0.01);
     _kv.copy(P.vel).sub(TOUCH_W.sv);
     if (-_kv.dot(n) > BUMP.crashV) { crash(); return; }
-    const v = bounceVel(P.vel, n, TOUCH_W.sv);
+    const v = bounceVel(P.vel, n, TOUCH_W.sv, TOUCH_W.kind === 'pipe' ? BUMP.pipeLoss : BUMP.loss);   // pipes are slick
     if (v > vn) { vn = v; kind = TOUCH_W.kind; vt = Math.sqrt(Math.max(0, before * before - v * v)); }
     _kn.add(n);
-    if (n.y > 0.7 && TOUCH_W.kind !== 'train') floor = true; else if (Math.abs(n.y) < 0.7) wall = true;
+    if (n.y > 0.7 && TOUCH_W.kind !== 'train' && TOUCH_W.kind !== 'pipe') floor = true; else if (Math.abs(n.y) < 0.7) wall = true;   // no belly slides in a pipe
   }
   if (_kn.lengthSq() < 1e-8) return;
   _kn.normalize(); _kcp.copy(P.pos).addScaledVector(_kn, -r);
@@ -2310,6 +2452,32 @@ function bellyDown() {
   GND.heading = Math.atan2(-f.x, -f.z); GND.speed = hv; GND.h = groundHeightAt(P.pos); GND.charge = 0; GND.car = -1; GND.train = -1;
   GND.jumpHeld = true; GND.slideD = 0; TURN.t = 0;
   mode = 'slide';
+}
+// ---- pipe runs: in at one end and out of the other scores (more for a small pipe, half as much again if you never
+// touched the wall). Inside, the air is still and a draft carries you along the way you're going.
+function pipeTrack(dt) {
+  const k = mode === 'fly' ? pipeAt(P.pos) : -1;    // leaves PL set for pipe k
+  if (k >= 0 && k === PIPE.in) {
+    PIPE.t += dt;
+    const along = P.vel.dot(PL.t);
+    if (Math.abs(along) > 10) P.vel.addScaledVector(PL.t, Math.sign(along) * PIPE.push * dt);
+    return;
+  }
+  if (k === PIPE.in) return;
+  if (PIPE.in >= 0 && mode === 'fly') {
+    const pp = pipes[PIPE.in];
+    if (pipeLocal(pp, P.pos, PL) && PL.rho < pp.R + 1 && (PIPE.from ? PL.s <= 0 : PL.s >= pp.L)) pipeDone(pp);
+  }
+  PIPE.in = k; PIPE.t = 0;
+  if (k >= 0) { pipeLocal(pipes[k], P.pos, PL); PIPE.from = PL.s > pipes[k].L / 2 ? 1 : 0; sfx.whoosh(); }
+}
+function pipeDone(pp) {
+  const base = Math.round((40 + pp.L * 4 / pp.R + 300 / pp.R) / 10) * 10, clean = BUMP.t >= PIPE.t;
+  addStyle(clean ? Math.round(base * 1.5 / 10) * 10 : base, (clean ? 'CLEAN PIPE · ' : 'PIPE · ') + pp.name, '#8ffff0');
+  sfxTone('sine', 784, 1175, 0.25, 0.12); if (clean) sfxTone('sine', 1175, 1568, 0.3, 0.1, 0.1);
+  burst(P.pos, clean ? 60 : 30, 16, [pp.lip.getHex(), 0xffffff], 0.4, 0.8, 1.6);
+  PIPE.done.add(pp.name); LS.setItem('carrotPipes', JSON.stringify([...PIPE.done]));
+  if (pipes.every(q => PIPE.done.has(q.name))) unlock('pipes');
 }
 // sliding on your belly into a wall: glance off it the same way
 function slideBump(fx, fz, at) {
@@ -2843,6 +3011,7 @@ const ACH = [
   ['train', '🚝', 'Train Surfer', 'Land on the roof of the sky train'], ['commuter', '🎫', 'Commuter', 'Ride the sky train for a whole minute'],
   ['mindgap', '🚧', 'Mind the Gap', 'Get hit by the sky train'], ['balloon', '🎈', 'Balloon Hopper', 'Bounce across 3 hot-air balloons in a row'],
   ['ace', '✈️', 'Veggie Ace', 'Shoot down 3 rivals'], ['wave5', '🤖', 'Bot Buster', 'Clear wave 5 of the sparring bots'], ['daily', '📅', 'Daily Grind', 'Finish all three daily challenges in one day'], ['wave10', '🛸', 'Bot Slayer', 'Clear wave 10 of the sparring bots'], ['rolldodge', '🌀', 'Rolled With It', 'Barrel-roll out of a chili missile'], ['mods', '🎲', 'Mixed Salad', 'Beat all five wave twists'], ['perks', '🧬', 'Fully Loaded', 'Max out every perk in one bot session'], ['popper', '💣', 'Turnip Popper', 'Pop a Boom Turnip before it reaches you'], ['wingman', '📻', 'Two\u2019s Company', 'Your wingman splashes 3 bots on one call'], ['acebot', '⭐', 'Ace Hunter', 'Shoot down an ace bot'], ['revenge', '☠', 'Payback', 'Shoot down your nemesis'], ['boss', '👑', 'Giant Slayer', 'Shoot down a boss bot (every 5th wave)'], ['sniper', '🎯', 'Sniper Sprout', 'Shoot down a rival from 400 m away'], ['goldrush', '🪙', 'Gold Rush', 'Catch a golden runner before it gets away'], ['flawless', '💎', 'Untouched', 'Clear bot wave 3 or later without taking a hit'], ['draft', '💨', 'Drafter', 'Hold a slipstream behind a rival for 5 s'], ['dodge', '🍿', 'Popcorn Pilot', 'Shake off a chili missile'],
+  ['pipes', '🔩', 'Pipe Dream', 'Fly through every pipe end to end'],
 ];
 const ACH_GOT = new Set((() => { try { return JSON.parse(LS.getItem('carrotAch') || '[]'); } catch { return []; } })());
 let achT = 0;
@@ -4934,6 +5103,12 @@ function drawMap(dt) {
   g.drawImage(mapBG, X(CITY.x0), Y(CITY.z0));
   g.strokeStyle = 'rgba(255,240,190,.55)'; g.lineWidth = 1.5;
   for (const t of thermals) { g.beginPath(); g.arc(X(t.x), Y(t.z), t.r * S, 0, PI * 2); g.stroke(); }
+  g.lineCap = 'round';
+  for (const pp of pipes) {
+    g.beginPath(); pp.pts.forEach((p, i) => i ? g.lineTo(X(p.x), Y(p.z)) : g.moveTo(X(p.x), Y(p.z)));
+    g.strokeStyle = 'rgba(143,255,240,.75)'; g.lineWidth = Math.max(3, (pp.R + pp.w) * 2 * S); g.stroke();
+  }
+  g.lineWidth = 1.5;
   g.fillStyle = '#e25b45'; for (const c of pillars) { g.beginPath(); g.arc(X(c.x), Y(c.z), Math.max(1.5, c.r * S), 0, PI * 2); g.fill(); }
   g.fillStyle = 'rgba(255,90,74,.8)'; for (const m of mushrooms) { g.beginPath(); g.arc(X(m.x), Y(m.z), m.R * S, 0, PI * 2); g.fill(); }
   g.fillStyle = '#3fd6ff'; for (const s of slings) g.fillRect(X(s.pos.x) - 2.5, Y(s.pos.z) - 2.5, 5, 5);
@@ -5469,6 +5644,7 @@ function physicsStep(dt) {
   if (mode === 'fly') {
     launchT = Math.max(0, launchT - dt);
     windT += dt; P.wind = windAt(P.pos, windT, P.wind || new V3());
+    if (PIPE.in >= 0) P.wind.set(0, 0, 0);                              // no wind in a pipe
     stepFlight(P, barrelRoll(inp, dt), dt); noseToPath(dt);
     funFly(dt, inp);
     if (!finished) {
@@ -5498,6 +5674,7 @@ function physicsStep(dt) {
     else if (ci >= 0 && P.pos.y - CAR_ROOF < 1.0 && landOnCar(ci)) { /* surf's up */ }
     else if (P.pos.y - gh < 1.0 && P.vel.y < 1 && tryLand(gh)) { /* landed on our feet */ }
     else if (touchWorld(P.pos, PHYS.playerRadius, P.prevPos) > 0) bumpWorld();
+    pipeTrack(dt);
   } else if (mode === 'ground') {
     BR.held = inp.jump; BR.t = 0;
     if (!inp.jump) GND.jumpHeld = false;
@@ -5683,6 +5860,9 @@ function updateCamera(dt) {
     _look.lerp(_cp.copy(renderPos).add(_tmp.set(0, 8, 0)), w);
     _up.lerp(YAX, w).normalize();
   }
+  // in a pipe keep the camera in it too (from outside, the pipe is just a wall in your face)
+  if (!onFoot && PIPE.in >= 0 && pipeLocal(pipes[PIPE.in], camera.position, PL, 15) && PL.s > -2 && PL.rho > pipes[PIPE.in].R - 1.2)
+    camera.position.addScaledVector(PL.u, pipes[PIPE.in].R - 1.2 - PL.rho);
   camera.up.copy(_up); camera.lookAt(_look);
   const s = (1 - P.lift) * smooth(3, 15, P.speed) * 0.25 * (onFoot ? 0 : 1) + (P.boosting ? 0.05 : 0)
           + smooth(70, 130, P.speed) * 0.06 + (mode === 'slide' ? smooth(5, 40, GND.speed) * 0.06 : 0) + camKick * 0.5 * Math.min(1, GFX.shake);
@@ -5878,7 +6058,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, physicsStep, placeAt, BUMP, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, chat, CHAT, FEED, AUDIO: () => audio, AWAY, spawnRammer, WING, callWing, LOOT, dropLoot, PERK, PERKS, offerPerks, takePerk, perk, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, pipes, PIPE, pipeAt, pipeTouch, pipeLocal, PL, stepFlight, physicsStep, placeAt, BUMP, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, chat, CHAT, FEED, AUDIO: () => audio, AWAY, spawnRammer, WING, callWing, LOOT, dropLoot, PERK, PERKS, offerPerks, takePerk, perk, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

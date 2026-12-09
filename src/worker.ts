@@ -46,6 +46,8 @@ interface Speed { name: string; v: number; char: string; at: number }
 export class Relay extends DurableObject<Env> {
   private lb: Speed[] | null = null;
   private tokens = new Map<number, { tok: number; t: number }>();
+  private budget = new Map<number, { tok: number; t: number; race: number }>();
+  private lastRace = 0;
 
   private async board(): Promise<Speed[]> {
     if (!this.lb) this.lb = (await this.ctx.storage.get<Speed[]>("lb")) ?? [];
@@ -71,6 +73,21 @@ export class Relay extends DurableObject<Env> {
     b.tok = Math.min(20, b.tok + (now - b.t) * 0.014); b.t = now; this.tokens.set(id, b);
     if (b.tok < 1) return false;
     b.tok -= 1; return true;
+  }
+
+  // every message costs one token: ~50/s with a burst of 80, plenty for 20 snapshots/s plus events. A client
+  // flooding the relay just has its extra messages dropped instead of fanned out to everyone.
+  private allowMsg(id: number): boolean {
+    const now = Date.now(), b = this.budget.get(id) ?? { tok: 80, t: now, race: 0 };
+    b.tok = Math.min(80, b.tok + (now - b.t) * 0.05); b.t = now; this.budget.set(id, b);
+    if (b.tok < 1) return false;
+    b.tok -= 1; return true;
+  }
+  // a race restarts everyone's run: one per player per 8 s, and none within 3 s of the last one
+  private allowRace(id: number): boolean {
+    const now = Date.now(), b = this.budget.get(id);
+    if (!b || now - b.race < 8000 || now - this.lastRace < 3000) return false;
+    b.race = now; this.lastRace = now; return true;
   }
 
   private socketOf(id: number): WebSocket | null {
@@ -121,7 +138,7 @@ export class Relay extends DurableObject<Env> {
     try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m !== "object") return;
     const c = this.player(ws);
-    if (!c || c.gone) return;
+    if (!c || c.gone || !this.allowMsg(c.id)) return;
     if (m.t === "hello" && !c.name) {
       c.name = cleanName(m.name);
       c.char = cleanChar(m.char);
@@ -144,6 +161,7 @@ export class Relay extends DurableObject<Env> {
       ws.serializeAttachment(c);
       this.broadcast({ t: "char", id: c.id, char: c.char }, ws);
     } else if (m.t === "race") {
+      if (!this.allowRace(c.id)) return;
       this.broadcast({ t: "race", by: c.name });     // everyone, including the sender, starts the countdown
     } else if (m.t === "hit") {                     // shooter says they hit someone -> that player only
       const to = this.socketOf(+m.to);
@@ -166,6 +184,7 @@ export class Relay extends DurableObject<Env> {
     if (!c || c.gone) return;
     c.gone = true;
     ws.serializeAttachment(c);
+    this.tokens.delete(c.id); this.budget.delete(c.id);
     if (c.name) this.broadcast({ t: "leave", id: c.id }, ws);
   }
 

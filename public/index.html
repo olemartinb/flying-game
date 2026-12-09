@@ -2517,7 +2517,11 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyY' && !e.repeat) { GFX.tod = (GFX.tod + 1) % TOD.length; applySettings(); saveSettings(); showMsg(TOD[GFX.tod].name, 1); }
   if (e.code === 'KeyM' && !e.repeat) { GFX.minimap = !GFX.minimap; saveSettings(); }
   if (e.code === 'KeyR' && mode !== 'menu') restart();
-  if (e.code === 'KeyG' && mode !== 'menu' && !e.repeat) { if (NET.id) netSend({ t: 'race' }); else startCountdown('You'); }
+  if (e.code === 'KeyG' && mode !== 'menu' && !e.repeat) {
+    if (!NET.id) startCountdown('You');
+    else if (performance.now() - (NET.raceT || -1e9) < 8000) showMsg('A race just started: wait a few seconds', 1.5);   // the relay allows one per 8 s
+    else { NET.raceT = performance.now(); netSend({ t: 'race' }); }
+  }
   if (e.code === 'KeyC') camMode = (camMode + 1) % 3;
   if (e.code === 'KeyI') { invert = !invert; showMsg(invert ? 'Pitch inverted (flight-sim)' : 'Pitch normal'); }
   if (e.code === 'KeyH') $('help').style.display = $('help').style.display === 'none' ? '' : 'none';

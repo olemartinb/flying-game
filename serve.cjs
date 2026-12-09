@@ -118,8 +118,22 @@ function allowHit(c) {
   if (c.tok < 1) return false; c.tok -= 1; return true;
 }
 
+// every message costs one token: ~50/s with a burst of 80 (20 snapshots/s plus events); a flood is dropped, not fanned out
+function allowMsg(c) {
+  const now = Date.now(); c.mtok = Math.min(80, (c.mtok ?? 80) + (now - (c.mT || now)) * 0.05); c.mT = now;
+  if (c.mtok < 1) return false; c.mtok -= 1; return true;
+}
+// a race restarts everyone's run: one per player per 8 s, and none within 3 s of the last one
+let lastRace = 0;
+function allowRace(c) {
+  const now = Date.now();
+  if (now - (c.raceT || 0) < 8000 || now - lastRace < 3000) return false;
+  c.raceT = lastRace = now; return true;
+}
+
 // ---------------- game protocol ----------------
 function onMessage(c, text) {
+  if (!allowMsg(c)) return;
   let m; try { m = JSON.parse(text); } catch { return; }
   if (!m || typeof m !== 'object') return;
   if (m.t === 'hello' && !c.name) {
@@ -139,6 +153,7 @@ function onMessage(c, text) {
   } else if (m.t === 'char') {
     c.char = cleanChar(m.char); broadcast({ t: 'char', id: c.id, char: c.char }, c);
   } else if (m.t === 'race') {
+    if (!allowRace(c)) return;
     broadcast({ t: 'race', by: c.name });               // everyone, including sender, starts the countdown
     console.log(`> race started by ${c.name}`);
   } else if (m.t === 'hit') {                           // shooter says they hit someone -> that player

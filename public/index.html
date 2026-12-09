@@ -146,7 +146,7 @@
   #lbp b, #lb b { color: #5fe6ff; }
   #lb { font-size: 14px; margin: 6px auto 0; max-width: 520px; line-height: 1.45; }
   body.touch #help { display: none; }
-  @media (max-height: 760px) { #help { font-size: 12px; line-height: 1.45; } }   /* short laptop screens: clear of the minimap */
+  @media (max-height: 800px) { #help { font-size: 12px; line-height: 1.45; } }   /* short laptop screens: clear of the minimap */
   body.touch #map { right: max(10px, env(safe-area-inset-right)); bottom: auto; top: 64px; width: 120px; height: 120px; }
   @media (orientation: landscape) { body.touch #map { top: calc(max(8px, env(safe-area-inset-top)) + 82px); } }
   @media (orientation: landscape) and (max-height: 430px) { body.touch #map { width: 100px; height: 100px; }
@@ -198,6 +198,7 @@
     <b>C</b> camera &nbsp; <b>I</b> invert pitch &nbsp; <b>R</b> restart<br>
     <b>G</b> start a race for everyone (3-2-1)<br>
     <b>Land:</b> slow down (S) and touch down gently<br>
+    <b>Walls</b> bounce you (and hurt); 400+ km/h head-on: splat<br>
     On foot: <b>W</b> run, <b>A/D</b> turn, hold <b>SPACE</b> to launch<br>
     <b>T</b> tuning menu &nbsp; <b>Y</b> time of day &nbsp; <b>M</b> map<br>
     Gamepad: left stick fly, RT throttle, LT brake, RB boost, A launch<br>
@@ -328,7 +329,10 @@ function stepFlight(P, inp, dt) {
 
   // pilot pitch, softened near the critical angle (AoA limiter) and near the G-limit, like a fly-by-wire jet:
   // a hard yank at low speed still stalls, a hard pull at high speed just pins you at max G
-  let pc = inp.pitch * PHYS.pitchRate * S.pitch * auth;
+  // dazed (P.daze, seconds, set by a bump): the controls go soft for a moment, so the knock's spin plays out
+  const dz = P.daze > 0 ? clamp(P.daze / 0.35, 0, 1) : 0, ctl = 1 - dz;
+  if (P.daze > 0) P.daze = Math.max(0, P.daze - dt);
+  let pc = inp.pitch * PHYS.pitchRate * S.pitch * auth * ctl;
   if (pc > 0) pc *= (1 - 0.85 * smooth(aS * 0.8, aS * 1.05, ae)) * (1 - 0.9 * smooth(PHYS.maxLift * 0.75, PHYS.maxLift, aL));
   else if (pc < 0) pc *= (1 - 0.85 * smooth(aS * 0.8, aS * 1.05, -ae)) * (1 - 0.9 * smooth(PHYS.maxLift * 0.35, PHYS.maxLift * 0.5, aL));
   // target body rates: x = pitch (+ nose up), y = yaw (+ nose left), z = roll (+ left wing down)
@@ -337,12 +341,12 @@ function stepFlight(P, inp, dt) {
   const upY = 1 - 2 * (P.q.x * P.q.x + P.q.z * P.q.z);
   const aTrim = clamp(PHYS.gravity * Math.max(0, upY) * aS / Math.max(q2, 1) - PHYS.incidence, -0.1, aS * 0.85 - PHYS.incidence);
   const tx = pc - wv * alpha - PHYS.pitchStability * smooth(8, 30, speed) * (alpha - aTrim);
-  const ty = -inp.yaw * PHYS.yawRate * auth - wv * beta;
-  const tz = inp.rollRate ? -inp.roll * inp.rollRate : -inp.roll * PHYS.rollRate * S.roll * auth;   // rollRate: a scripted barrel roll
-  const k = damp(PHYS.angularResponse, dt);
+  const ty = -inp.yaw * PHYS.yawRate * auth * ctl - wv * beta;
+  const tz = inp.knock ? -inp.roll * inp.rollRate : (inp.rollRate ? -inp.roll * inp.rollRate : -inp.roll * PHYS.rollRate * S.roll * auth) * ctl;   // rollRate: a scripted barrel roll (knock: one from a bump)
+  const k = damp(PHYS.angularResponse * (1 - 0.85 * dz), dt);
   P.omega.x += (tx - P.omega.x) * k;
   P.omega.y += (ty - P.omega.y) * k;
-  P.omega.z += (tz - P.omega.z) * (inp.rollRate ? damp(16, dt) : k);
+  P.omega.z += (tz - P.omega.z) * (inp.rollRate && (!dz || inp.knock) ? damp(16, dt) : k);
   // stall buffet: the airframe shakes and a wing wants to drop
   if (P.stalled) {
     const b = smooth(aS, aS + 0.3, aa) * smooth(8, 25, speed);
@@ -382,7 +386,7 @@ function stepFlight(P, inp, dt) {
 
 function makeFlightState() {
   return { pos: new V3(), vel: new V3(), q: new Q(), omega: new V3(), throttle: PHYS.cruiseThrottle, boost: 1,
-           boosting: false, speed: 0, lift: 1, _v: new V3(), _v2: new V3(), _q: new Q(), _qi: new Q() };
+           boosting: false, speed: 0, lift: 1, daze: 0, _v: new V3(), _v2: new V3(), _q: new Q(), _qi: new Q() };
 }
 const STAT1 = { thrust: 1, drag: 1, lift: 1, roll: 1, pitch: 1, regen: 1, tough: 1 };
 
@@ -1028,6 +1032,54 @@ function hitsWorld(p, r) {
   if (TRAIN.grace <= 0 && trainAt(p, r) >= 0) return true;
   // rings are ghosts: no collision, they only count when you fly through
   return false;
+}
+// the deepest touch between a ball (p, r) and the world. Writes the surface's outward normal to TOUCH_W.n and its
+// velocity to TOUCH_W.sv (the train moves), and returns how deep the ball is in (0 = not touching). prev, where the
+// ball was a step ago, picks the face it came in through when its centre has already sunk into a box.
+const TOUCH_W = { n: new V3(), sv: new V3(), kind: '' }, _tc = new V3();
+function touchWorld(p, r, prev) {
+  let best = 0;
+  const take = (d, nx, ny, nz, kind) => { if (d <= best) return false; best = d; TOUCH_W.n.set(nx, ny, nz); TOUCH_W.sv.set(0, 0, 0); TOUCH_W.kind = kind; return true; };
+  if (p.y < r) take(r - p.y, 0, 1, 0, 'ground');
+  for (const b of boxesNear(p.x, p.z, r)) {
+    _tc.copy(p).clamp(b.min, b.max);
+    const d2 = _tc.distanceToSquared(p);
+    if (d2 >= r * r) continue;
+    if (d2 > 1e-10) { const d = Math.sqrt(d2); _tc.subVectors(p, _tc).divideScalar(d); take(r - d, _tc.x, _tc.y, _tc.z, _tc.y > 0.7 ? 'roof' : 'wall'); continue; }
+    let fd = Infinity, fx = 0, fy = 0, fz = 0;
+    const face = (ok, depth, nx, ny, nz) => { if (ok && depth < fd) { fd = depth; fx = nx; fy = ny; fz = nz; } };
+    for (let any = 0; any < 2 && fd === Infinity; any++) {   // first the faces prev was outside of, then any face
+      face(any || prev.x <= b.min.x, p.x - b.min.x, -1, 0, 0); face(any || prev.x >= b.max.x, b.max.x - p.x, 1, 0, 0);
+      face(any || prev.y <= b.min.y, p.y - b.min.y, 0, -1, 0); face(any || prev.y >= b.max.y, b.max.y - p.y, 0, 1, 0);
+      face(any || prev.z <= b.min.z, p.z - b.min.z, 0, 0, -1); face(any || prev.z >= b.max.z, b.max.z - p.z, 0, 0, 1);
+    }
+    take(fd + r, fx, fy, fz, fy > 0.7 ? 'roof' : 'wall');
+  }
+  for (const c of pillars) {
+    const dx = p.x - c.x, dz = p.z - c.z, dh = Math.hypot(dx, dz);
+    if (dh > c.r + r || p.y > c.h + r) continue;
+    const ux = dh > 1e-6 ? dx / dh : 1, uz = dh > 1e-6 ? dz / dh : 0;
+    if (p.y > c.h && dh > c.r) {                                   // the rim of the top
+      const ex = dh - c.r, ey = p.y - c.h, d = Math.hypot(ex, ey);
+      if (d < r) take(r - d, ux * ex / d, ey / d, uz * ex / d, 'wall');
+    } else if (c.h + r - p.y < c.r + r - dh) take(c.h + r - p.y, 0, 1, 0, 'roof');
+    else take(c.r + r - dh, ux, 0, uz, 'wall');
+  }
+  const T = TRAIN;
+  if (T.grace <= 0 && p.y <= T.ROOF + r && p.y >= T.DECK + 0.35 - r) for (let k = 0; k < T.N; k++) {
+    const dx = p.x - T.cx[k], dz = p.z - T.cz[k]; if (dx * dx + dz * dz > 150) continue;
+    const s = Math.sin(T.yaw[k]), c = Math.cos(T.yaw[k]), al = dx * s + dz * c, ac = dx * c - dz * s;   // along and across the car
+    const ea = Math.abs(al) - T.LC / 2 - ((k === 0 && al > 0) || (k === T.N - 1 && al < 0) ? 2.4 : 0), ec = Math.abs(ac) - T.HW;
+    const eu = p.y - T.ROOF, ed = T.DECK + 0.35 - p.y, oa = Math.max(0, ea), oc = Math.max(0, ec), oy = Math.max(0, eu, ed);
+    const d = Math.hypot(oa, oc, oy);
+    if (d >= r) continue;
+    let la, lc, ly, depth;
+    if (d > 1e-6) { la = Math.sign(al) * oa / d; lc = Math.sign(ac) * oc / d; ly = (eu > 0 ? oy : -oy) / d; depth = r - d; }
+    else if (-ec < -eu) { la = 0; lc = Math.sign(ac) || 1; ly = 0; depth = r - ec; }   // inside: out the nearer side, or over the roof
+    else { la = lc = 0; ly = 1; depth = r - eu; }
+    if (take(depth, s * la + c * lc, ly, c * la - s * lc, 'train')) { trainCarry(k, p, TOUCH_W.sv); TOUCH_W.sv.divideScalar(DT); }   // how fast the car moves there
+  }
+  return best;
 }
 // highest walkable surface under p (ground, box tops, pillar tops), only surfaces at or below p
 function groundHeightAt(p) {
@@ -2140,7 +2192,7 @@ function placeAt(pos, dir, speed) {
     P.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, fwd.clone().negate()));
   } else P.q.setFromUnitVectors(new V3(0, 0, -1), fwd);
   P.vel.copy(fwd).multiplyScalar(speed); P.prevVel.copy(P.vel);
-  P.omega.set(0, 0, 0); P.throttle = PHYS.cruiseThrottle; P.acc.set(0, 0, 0);
+  P.omega.set(0, 0, 0); P.throttle = PHYS.cruiseThrottle; P.acc.set(0, 0, 0); P.daze = 0; KR.left = 0; KR.flip = false;
   camQ.copy(P.q);
 }
 function restart() {
@@ -2171,6 +2223,115 @@ function crash() {
   P.vel.y = Math.abs(P.vel.y) + 6;
   showMsg(overLake(P.pos) ? 'SPLASH!' : 'SPLAT!', 2);
   onCrash();
+}
+// ---- bumps (superhero rules): only a direct hit over 400 km/h is a crash; anything less and you bounce off.
+// Only the speed straight into the surface counts, so scraping along a wall flat out is a scrape, not a splat.
+// What a hit costs: the speed it scrubs off, a moment of wobble while the spin plays out, and health (light taps
+// are free, a hard hit takes most of the bar). A hard hit breaks the combo; running out of health is still a crash.
+const BUMP = { crashV: 400 / 3.6, freeV: 9, maxDmg: 75, e: 0.3, mu: 0.3, t: 9, fxT: 0, sparkT: 0 };
+const BONKS = ['OOF!', 'BONK!', 'THUNK!', 'WHAM!'], DEBRIS = [0xd8d2c6, 0xa49e94, 0x6f6a64, 0xfff6e0];
+const _kv = new V3(), _kf = new V3(), _ka = new V3(), _kcp = new V3(), _kq = new Q(), _kq0 = new Q(), _kn = new V3();
+// the velocity (vel, in place) after hitting a surface with outward normal n moving at sv; returns the speed into it
+function bounceVel(vel, n, sv) {
+  _kv.copy(vel).sub(sv);
+  const vn = -_kv.dot(n);
+  if (vn <= 0) return 0;                                    // already moving away
+  _kv.addScaledVector(n, vn);                               // what's left runs along the surface
+  const vt = _kv.length(), loss = Math.min(vt, BUMP.mu * vn * (1 + BUMP.e));   // the harder the hit, the more it scrubs
+  if (vt > 1e-6) _kv.multiplyScalar((vt - loss) / vt);
+  vel.copy(_kv).addScaledVector(n, vn > 2 ? vn * BUMP.e : 0).add(sv);          // a tap doesn't rebound: you slide along
+  return vn;
+}
+// health, combo and the show for a hit at speed vn (m/s) into the surface, touching at cp. Returns false if it finished you.
+function bumpCost(vn, cp, vt, kind) {
+  const s = clamp(vn / BUMP.crashV, 0, 1);
+  BUMP.t = 0; NM.armed = false; NM.min = 99;               // no close-call points for a wall you actually hit
+  if (vt > 15 && (BUMP.sparkT -= DT) <= 0) {                // scraping along: sparks and a hiss
+    BUMP.sparkT = 0.05; burst(cp, 4, 6, [0xffd27a, 0xffa040, 0xffffff], 0.22, 0.35, 2.4);
+    if (Math.random() < 0.3) sfxNoise(0.12, 0.05 + Math.min(0.1, vt * 0.001), 'highpass', 3200, 1600);
+  }
+  if (vn > BUMP.freeV) {
+    const dmg = BUMP.maxDmg * ((vn - BUMP.freeV) / (BUMP.crashV - BUMP.freeV)) ** 1.4 / Math.sqrt((P.stats || STAT1).tough);
+    if (PWR.shield > 0) { PWR.hitT = 1; sfxTone('sine', 700, 1500, 0.09, 0.05); }   // the salad shield takes it
+    else { WPN.hp -= dmg; WPN.hurtT = 0; WPN.flash = Math.min(1, WPN.flash + dmg / 70); if (dmg > 1) BOTS.hurt = true; }
+  }
+  if (s > 0.25) loseCombo();
+  if (s > 0.06 && BUMP.fxT <= 0) {
+    BUMP.fxT = 0.15;
+    kick(0.12 + 0.8 * s); boom(0.1 + 0.6 * s); sfxTone('triangle', 170, 55, 0.18, 0.08 + 0.2 * s);
+    if (kind === 'ground' && overLake(cp)) splashAt(cp, Math.round(15 + 45 * s));
+    else { burst(cp, Math.round(10 + 50 * s), 5 + 16 * s, DEBRIS, 0.45, 1.1, 1, 2); if (kind === 'ground' || kind === 'roof') dustBurst(cp, Math.round(8 + 30 * s), 6 + 20 * s); }
+    if (s > 0.4) popup(BONKS[(Math.random() * BONKS.length) | 0], '#ff9a6a');
+  }
+  if (WPN.hp <= 0) { WPN.hp = 0; crash(); return false; }
+  return true;
+}
+// flying into something: push out of it, bounce, and get knocked about (or crash, on a direct hit over 400 km/h)
+function bumpWorld() {
+  const r = PHYS.playerRadius;
+  let vn = 0, vt = 0, kind = '', floor = false, direct = 0;   // direct: 0 = grazing .. 1 = dead-on
+  _kn.set(0, 0, 0); _kf.set(0, 0, -1).applyQuaternion(P.q);
+  for (let pass = 0; pass < 4; pass++) {                   // a corner can touch two boxes at once
+    const d = touchWorld(P.pos, r, P.prevPos);
+    if (d <= 0) break;
+    if (pass === 3) { crash(); return; }                   // wedged in: give up and respawn
+    const n = TOUCH_W.n;
+    P.pos.addScaledVector(n, d + 0.01);
+    _kv.copy(P.vel).sub(TOUCH_W.sv); const into = -_kv.dot(n);
+    if (into > BUMP.crashV) { crash(); return; }
+    const rel = _kv.length(), v = bounceVel(P.vel, n, TOUCH_W.sv);
+    if (v > vn) { vn = v; kind = TOUCH_W.kind; vt = _kv.length(); direct = clamp(v / Math.max(1, rel), 0, 1); }
+    _kn.add(n); if (n.y > 0.7 && TOUCH_W.kind !== 'train') floor = true;
+  }
+  if (_kn.lengthSq() < 1e-8) return;
+  _kn.normalize(); _kcp.copy(P.pos).addScaledVector(_kn, -r);
+  const s = clamp(vn / BUMP.crashV, 0, 1);
+  if (vn > 0) {
+    // a glancing blow turns the nose onto the new path with you (no sideways drift afterwards); a direct one can't
+    const sp = P.vel.length();
+    if (sp > 10) {
+      _kv.copy(P.vel).divideScalar(sp);
+      const ang = _kf.angleTo(_kv), k = 1 - smooth(0.7, 1.3, ang);
+      if (k > 0) { _kq.setFromUnitVectors(_kf, _kv).slerp(_kq0.identity(), 1 - k); P.q.premultiply(_kq).normalize(); }
+    }
+    // the knock spins you. Glancing hits corkscrew you round your long axis, so you fly on along your new path (you're
+    // still fast, and nothing would swing a turned nose back). Near-direct ones tumble you away from the surface:
+    // they leave you slow, and slow, the nose falls back into the airflow by itself.
+    const tumble = smooth(0.45, 0.85, direct);
+    if (s * tumble > 0.04) {
+      _ka.crossVectors(_kf, _kn);
+      if (_ka.lengthSq() < 0.01) _ka.set(1, 0, 0).applyQuaternion(P.q);   // dead-on: flipped back over your shoulders
+      _ka.normalize().multiplyScalar(11 * s * tumble).add(_kv.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(3 * s * tumble));
+      P.omega.add(_ka.applyQuaternion(_kq.copy(P.q).invert()));
+      P.daze = Math.max(P.daze || 0, 0.15 + 0.9 * s * tumble);
+      if (s * tumble > 0.2) KR.flip = true;                 // a real flip: roll back upright once it settles
+    }
+    if (s * (1 - tumble) > 0.07 && KR.left <= 0) {        // one whole roll, so you come out of it the right way up
+      KR.dir = Math.sign(_kv.set(1, 0, 0).applyQuaternion(P.q).dot(_kn)) || 1; KR.left = PI * 2; KR.rate = clamp(6 + 12 * s, 6, 11);
+    }
+  }
+  if (!bumpCost(vn, _kcp, vt, kind)) return;
+  // bounced to a near stop on the ground or a roof: slide it out on your belly, then get up
+  if (floor && P.vel.y < 5) { if (Math.hypot(P.vel.x, P.vel.z) < 60) bellyDown(); else P.vel.y = Math.max(P.vel.y, 4); }   // fast: skip off it
+}
+function bellyDown() {
+  const hv = Math.hypot(P.vel.x, P.vel.z), f = hv > 1 ? _tmp.set(P.vel.x, 0, P.vel.z) : _tmp.set(0, 0, -1).applyQuaternion(P.q);
+  GND.heading = Math.atan2(-f.x, -f.z); GND.speed = hv; GND.h = groundHeightAt(P.pos); GND.charge = 0; GND.car = -1; GND.train = -1;
+  GND.jumpHeld = true; GND.slideD = 0; P.daze = 0;
+  mode = 'slide';
+}
+// sliding on your belly into a wall: glance off it the same way
+function slideBump(fx, fz, at) {
+  const d = touchWorld(at, 0.4, P.pos), n = TOUCH_W.n;
+  P.vel.set(fx * GND.speed, 0, fz * GND.speed);
+  if (d <= 0 || Math.abs(n.y) > 0.7) { GND.speed = 0; return; }   // a kerb or step, not a wall: just stop
+  _kn.set(n.x, 0, n.z).normalize();
+  _kv.copy(P.vel); const into = -_kv.dot(_kn);
+  if (into > BUMP.crashV) { P.speed = GND.speed; crash(); return; }
+  const vn = bounceVel(P.vel, _kn, TOUCH_W.sv.set(0, 0, 0)), vt = _kv.length();
+  if (vn <= 0) P.vel.addScaledVector(_kn, 1.5);            // brushing along it: ease away, don't stick
+  GND.speed = Math.hypot(P.vel.x, P.vel.z); GND.heading = Math.atan2(-P.vel.x, -P.vel.z);
+  if (vn > 0) bumpCost(vn, _kcp.copy(at).addScaledVector(_kn, -0.4), vt, 'wall');
 }
 function refreshRings() {
   rings.forEach((r, i) => r.mesh.material = r.done ? ringMat.done : i === nextRing ? (r.finish ? ringMat.finish : ringMat.next) : ringMat.todo);
@@ -2892,7 +3053,7 @@ function funFly(dt, inp) {
   // close calls: counted once you are clear (so only if you survived); very close = bullet time
   if (P.speed > 40) {
     const d = dObs;
-    if (d < 3.2) { NM.armed = true; NM.min = Math.min(NM.min, d); if (FUN.slowmo && d < 1.7 && !NM.slowed) { slowT = 0.45; NM.slowed = true; } }
+    if (d < 3.2 && BUMP.t > 1) { NM.armed = true; NM.min = Math.min(NM.min, d); if (FUN.slowmo && d < 1.7 && !NM.slowed) { slowT = 0.45; NM.slowed = true; } }
     else if (NM.armed && d > 6) {
       addStyle(Math.round(100 + (3.2 - NM.min) * 90), NM.min < 1.7 ? 'INSANE CLOSE CALL' : 'CLOSE CALL', '#ff6a5a'); sfx.near();
       NM.armed = false; NM.min = 99; NM.slowed = false;
@@ -5300,6 +5461,22 @@ function barrelRoll(inp, dt) {
   return BR.inp;
 }
 
+// knock roll: a glancing bump corkscrews you off the wall, one full turn the way the knock sent you, then hands back
+// After a flip (a near-direct hit), once the tumble settles: the shortest roll back to the right way up.
+const KR = { left: 0, dir: 1, rate: 8, flip: false, inp: {} };
+function knockRoll(inp, dt) {
+  if (KR.flip && !(P.daze > 0) && KR.left <= 0) {
+    KR.flip = false;
+    const ry = _tmp.set(1, 0, 0).applyQuaternion(P.q).y, uy = _d2.set(0, 1, 0).applyQuaternion(P.q).y, bank = Math.atan2(ry, uy);
+    if (mode === 'fly' && Math.abs(bank) > 0.5) { KR.left = Math.abs(bank); KR.dir = Math.sign(bank); KR.rate = 7; }
+  }
+  if (KR.left <= 0) return inp;
+  KR.left -= Math.abs(P.omega.z) * dt;
+  if (KR.left < 0.04 || mode !== 'fly') { KR.left = 0; return inp; }
+  Object.assign(KR.inp, inp, { roll: KR.dir, rollRate: Math.min(KR.rate, 0.6 + KR.left * 5), knock: true });
+  return KR.inp;
+}
+
 function physicsStep(dt) {
   const inp = readInput(dt); lastInput = inp;
   P.prevPos.copy(P.pos); P.prevVel.copy(P.vel);
@@ -5313,10 +5490,11 @@ function physicsStep(dt) {
     if (GFX.rain && mode !== 'crash' && GND.slideD > 35) { const m = Math.round(GND.slideD); addStyle(m * 4, "SLIP 'N SLIDE " + m + ' m', '#8fd3ff'); if (m >= 80) unlock('slick'); }
   }
   if (mode === 'slide') GND.sliding = true;
+  BUMP.t += dt; BUMP.fxT -= dt;
   if (mode === 'fly') {
     launchT = Math.max(0, launchT - dt);
     windT += dt; P.wind = windAt(P.pos, windT, P.wind || new V3());
-    stepFlight(P, barrelRoll(inp, dt), dt);
+    stepFlight(P, knockRoll(barrelRoll(inp, dt), dt), dt);
     funFly(dt, inp);
     if (!finished) {
       const g = rings[nextRing];
@@ -5344,7 +5522,7 @@ function physicsStep(dt) {
     else if (ti >= 0 && P.pos.y - TRAIN.ROOF < 1.0 && landOnTrain(ti)) { /* all aboard */ }
     else if (ci >= 0 && P.pos.y - CAR_ROOF < 1.0 && landOnCar(ci)) { /* surf's up */ }
     else if (P.pos.y - gh < 1.0 && P.vel.y < 1 && tryLand(gh)) { /* landed on our feet */ }
-    else if (hitsWorld(P.pos, PHYS.playerRadius)) crash();
+    else if (touchWorld(P.pos, PHYS.playerRadius, P.prevPos) > 0) bumpWorld();
   } else if (mode === 'ground') {
     BR.held = inp.jump; BR.t = 0;
     if (!inp.jump) GND.jumpHeld = false;
@@ -5405,9 +5583,8 @@ function physicsStep(dt) {
     GND.slideD = (GND.slideD || 0) + GND.speed * dt;
     const fx = -Math.sin(GND.heading), fz = -Math.cos(GND.heading);
     _d.set(P.pos.x + fx * GND.speed * dt, GND.h + 0.7, P.pos.z + fz * GND.speed * dt);
-    if (hitsWorld(_d, 0.4)) {
-      if (GND.speed > 18) { P.vel.set(fx * GND.speed, 2, fz * GND.speed); P.speed = GND.speed; crash(); } else GND.speed = 0;
-    } else {
+    if (hitsWorld(_d, 0.4)) slideBump(fx, fz, _d);
+    else {
       P.pos.x = _d.x; P.pos.z = _d.z;
       const gh = groundHeightAt(_d.set(P.pos.x, GND.h + 0.6, P.pos.z));
       if (gh < GND.h - 1.2) { placeAt(P.pos.clone().setY(GND.h + 0.6), new V3(fx, -0.1, fz), Math.max(GND.speed, 8)); mode = 'fly'; }
@@ -5726,7 +5903,7 @@ refreshRings();
 requestAnimationFrame(frameLoop);
 
 // debugging / tuning hook
-window.__game = { P, PHYS, rings, stepFlight, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, chat, CHAT, FEED, AUDIO: () => audio, AWAY, spawnRammer, WING, callWing, LOOT, dropLoot, PERK, PERKS, offerPerks, takePerk, perk, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
+window.__game = { P, PHYS, rings, stepFlight, physicsStep, placeAt, BR, tick: frame, WPN, WCFG, PWR, LOOT, dropLoot, SLIP, NEM, DYN, applyDyn, bloom, sun, spawnRunner, formUp, TOUCH, GYRO, enableGyro, gyroWhy, PAD, MODS, MUS, musicHeat, enrage, botHit, chat, CHAT, FEED, AUDIO: () => audio, AWAY, spawnRammer, WING, callWing, LOOT, dropLoot, PERK, PERKS, offerPerks, takePerk, perk, KCAM, damageSmoke, DLY, DAILY, daily, dailyPick, renderDaily, sessionCard, ACH_LIST: () => ACH_GOT, TOPS, GYRO, BOTS, setBots, NET, FUN, takeHit, firePea, launchMissile, gyroInput, readInput, makeFlightState, get mode() { return mode; }, set mode(m) { mode = m; }, restart, keys, stick,
                   hitsWorld, SPAWN, NET, get me() { return me; }, startGame, STY, FUN, GFX, AUD, selectChar, toggleTune, mushrooms, pickups, slings, thermals, clouds, CHARS, GH, LAKE, boxes, pillars, MEDALS, CITY, boxesNear, TRAFFIC, ROOF, STREET, renderer, windAt, SOCKS, PEOPLE, PIGEONS, PROF, camera, DYN, composer, autoRes, HOP, SPEEDCAMS, hopCheck, ACH_GOT, unlock, carUnder, NFW, RAIN, get GNDcar() { return GND.car; }, PHOTO, togglePhoto, photoSnap, BOLT, strike, RAINBOW, boltLight, BAL, TRAIN, trainUnder, trainAt, landOnTrain, get GNDtrain() { return GND.train; }, TRAFFIC_N: () => TRAFFIC.body.count, get windT() { return windT; }, startCountdown, GND, copyLink, get shareUrl() { return shareUrl; } };
 </script>
 </body>

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "local": "node serve.cjs",
+    "test": "node --test \"tests/**/*.test.js\"",
     "dev": "vite dev",
     "build": "vite build",
     "deploy": "bun \"$HOME/.claude/LIFEOS/TOOLS/CfEnv.ts\" deploy"

@@ -9,11 +9,15 @@
 - Times to the hundredth, best time per level saved on the device, ghost of the best run.
 - Modern, minimal look (changed on request after the first test ride): low sun over flat, calm layers, dark ground with one bright grass edge, a slim white electric bike, and orange kept for the carrot and the gas. Text sits straight on the picture, set in Outfit; no cards.
 
-**Not now.** Online top list, level editor, live racing.
+**Leaderboards** (asked for on 29 December). One per level, on the game's own site carrotomania.olemart.in, stored in Cloudflare. A best run on the standard bike goes up by itself once the player has picked a name; a run ridden offline goes up later. What is sent is the key presses, and the server rides them again to set the time, so a time can't be made up. For that the physics uses its own sine and cosine: every browser engine then gives the same ride. Changing a level starts a fresh board for it. We store the chosen name, the run, and a scrambled random id; nothing else about the player.
+
+**Other riders' ghosts** (asked for on 29 December). Tapping someone on a leaderboard fetches their run and it rides beside you, with their name above it, until you tap your own row. The win screen offers a race against whoever is just ahead of you. These are recorded runs, not live players.
+
+**Not now.** Level editor, live racing.
 
 **Never.** Elma's levels, art or name. A bike that dies for reasons the player cannot see.
 
-**Constraints.** Fully playable on a phone, upright or sideways, with thumbs alone: this is a main target, not an extra. Runs in the browser with no build step, 60 fps on a phone. Loads nothing from other hosts. Carrot Flight keeps working unchanged.
+**Constraints.** Fully playable on a phone, upright or sideways, with thumbs alone: this is a main target, not an extra. Runs in the browser with no build step, 60 fps on a phone. Loads nothing from other hosts, and plays fully without a connection. Carrot Flight keeps working unchanged.
 
 **Approaches**
 1. *Own page on the same site* (picked): `/moto/`, own code, same deploy. Side view and precise physics share little with a 3D flight game.

@@ -2,6 +2,18 @@
 // Metres, seconds, y up, angles counter-clockwise. The step is fixed: same inputs, same run, fair times.
 export const DT = 1 / 480;
 
+// Browsers round Math.sin, Math.cos and Math.hypot a little differently, and in this game a last digit can grow into
+// another ride. Built from + - * and sqrt alone, which round the same everywhere, a run replays exactly on any phone
+// and on the leaderboard's server.
+const trig = (x, quarter) => {
+  const k = Math.round(x * 0.6366197723675814), r = x - k * 1.5707963267341256 - k * 6.077100506506192e-11, z = r * r;
+  switch ((((k + quarter) % 4) + 4) % 4) { case 0: return sinNear(r, z); case 1: return cosNear(z); case 2: return -sinNear(r, z); default: return -cosNear(z); }
+};
+const sinNear = (r, z) => r + r * z * (-1.66666666666666324348e-1 + z * (8.33333333332248946124e-3 + z * (-1.98412698298579493134e-4 + z * (2.75573137070700676789e-6 + z * (-2.50507602534068634195e-8 + z * 1.58969099521155010221e-10)))));
+const cosNear = z => 1 - z / 2 + z * z * (4.16666666666666019037e-2 + z * (-1.38888888888741095749e-3 + z * (2.48015872894767294178e-5 + z * (-2.75573143513906633035e-7 + z * (2.08757232129817482790e-9 + z * -1.13596475577881948265e-11)))));
+export const sin = x => trig(x, 0), cos = x => trig(x, 1);
+const dist = (x, y) => Math.sqrt(x * x + y * y);
+
 export const TUNE = {
   gravity: 10,       // m/s²
   power: 600,        // engine torque on the driven wheel (Nm)
@@ -49,13 +61,13 @@ export function clearance(world, x, y) {
   let best = Infinity;
   for (const s of world.segs) {
     const t = Math.max(0, Math.min(1, ((x - s.ax) * s.dx + (y - s.ay) * s.dy) / s.len2));
-    best = Math.min(best, Math.hypot(x - s.ax - s.dx * t, y - s.ay - s.dy * t));
+    best = Math.min(best, dist(x - s.ax - s.dx * t, y - s.ay - s.dy * t));
   }
   return best;
 }
 
 export function createRide(world, tune = TUNE) {
-  const { level } = world, [x, y] = level.start, a = level.angle || 0, c = Math.cos(a), s = Math.sin(a);
+  const { level } = world, [x, y] = level.start, a = level.angle || 0, c = cos(a), s = sin(a);
   const wheel = side => ({ x: x + c * side * AXLE_X - s * AXLE_Y, y: y + s * side * AXLE_X + c * AXLE_Y, vx: 0, vy: 0, a: 0, w: 0, r: WHEEL.r, ground: false, lock: null });
   return {
     world, tune, status: 'riding', cause: null, steps: 0, time: 0, events: [],
@@ -68,7 +80,7 @@ export function createRide(world, tune = TUNE) {
 }
 
 export function headOf(ride) {
-  const { a } = ride.body, lx = 0.06 * ride.dir, c = Math.cos(a), s = Math.sin(a);
+  const { a } = ride.body, lx = 0.06 * ride.dir, c = cos(a), s = sin(a);
   return { x: ride.rider.x + c * lx - s * NECK, y: ride.rider.y + s * lx + c * NECK, r: HEAD_R };
 }
 
@@ -92,7 +104,7 @@ export function step(ride, input) {
   }
 
   // suspension, engine and brakes
-  const c = Math.cos(b.a), s = Math.sin(b.a);
+  const c = cos(b.a), s = sin(b.a);
   let fx = 0, fy = 0, torque = 0;
   for (let i = 0; i < 2; i++) {
     const w = wheels[i], side = i ? 1 : -1;
@@ -124,12 +136,12 @@ export function step(ride, input) {
   }
 
   // the rider hangs on: pulled along by the frame, a beat late, never pushing back on it
-  const cs = Math.cos(b.a), sn = Math.sin(b.a), ox = -sn * CHEST_Y, oy = cs * CHEST_Y, tx = b.x + ox, ty = b.y + oy;
+  const cs = cos(b.a), sn = sin(b.a), ox = -sn * CHEST_Y, oy = cs * CHEST_Y, tx = b.x + ox, ty = b.y + oy;
   const tvx = b.vx - b.w * oy, tvy = b.vy + b.w * ox;
   rider.vx += (RIDER_K * (tx - rider.x) + RIDER_C * (tvx - rider.vx) + gx * g) * DT;
   rider.vy += (RIDER_K * (ty - rider.y) + RIDER_C * (tvy - rider.vy) + gy * g) * DT;
   rider.x += rider.vx * DT; rider.y += rider.vy * DT;
-  const ex = rider.x - tx, ey = rider.y - ty, e = Math.hypot(ex, ey);
+  const ex = rider.x - tx, ey = rider.y - ty, e = dist(ex, ey);
   if (e > RIDER_SLACK) { rider.x = tx + ex / e * RIDER_SLACK; rider.y = ty + ey / e * RIDER_SLACK; rider.vx = tvx; rider.vy = tvy; }
 
   // what the head and wheels touch
@@ -155,7 +167,7 @@ function endLean(ride) {
 }
 function die(ride, cause) { ride.status = 'dead'; ride.cause = cause; ride.events.push('dead'); }
 const clamp = (v, m) => v > m ? m : v < -m ? -m : v;
-function capSpeed(o) { const v = Math.hypot(o.vx, o.vy); if (v > MAX_SPEED) { o.vx *= MAX_SPEED / v; o.vy *= MAX_SPEED / v; } }
+function capSpeed(o) { const v = dist(o.vx, o.vy); if (v > MAX_SPEED) { o.vx *= MAX_SPEED / v; o.vy *= MAX_SPEED / v; } }
 const hits = (o, p) => (o.x - p.x) ** 2 + (o.y - p.y) ** 2 < (TOUCH_R + p.r) ** 2;
 function dist2(q, x, y) {
   const t = Math.max(0, Math.min(1, ((x - q.ax) * q.dx + (y - q.ay) * q.dy) / q.len2));
@@ -167,7 +179,7 @@ function collide(ride, w) {
   const was = w.ground; w.ground = false;
   for (const q of near(ride.world, w.x, w.y)) {
     const t = Math.max(0, Math.min(1, ((w.x - q.ax) * q.dx + (w.y - q.ay) * q.dy) / q.len2));
-    const nx0 = w.x - q.ax - q.dx * t, ny0 = w.y - q.ay - q.dy * t, d = Math.hypot(nx0, ny0);
+    const nx0 = w.x - q.ax - q.dx * t, ny0 = w.y - q.ay - q.dy * t, d = dist(nx0, ny0);
     if (d >= w.r || d < 1e-9) continue;
     const nx = nx0 / d, ny = ny0 / d, vn = w.vx * nx + w.vy * ny;
     w.x += nx * (w.r - d); w.y += ny * (w.r - d);

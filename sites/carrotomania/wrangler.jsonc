@@ -1,8 +1,11 @@
-// Carrot Moto as its own site: only the files in public/moto, no server code. Carrot Flight's worker is not involved.
+// Carrot Moto as its own site: the files in public/moto, and worker.js for the leaderboards. Carrot Flight's worker is not involved.
 {
 	"name": "carrotomania",
+	"main": "worker.js",
 	"compatibility_date": "2026-09-25",
 	"assets": { "directory": "../../public/moto" },
+	"durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "Board" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Board"] }],
 	"routes": [{ "pattern": "carrotomania.olemart.in", "custom_domain": true }],
 	"workers_dev": false,
 	"preview_urls": false

@@ -225,14 +225,16 @@ export function bits() {
   };
 }
 
-// the best run rides along as a pale shape: drawn whole on a sheet of its own first, so nothing shows through itself
+// the best run, or another rider's, rides along as a pale shape: drawn whole on a sheet of its own first, so nothing shows through itself
 let sheet = null;
 function ghostly(c, g, view, cam, t) {
   const { S, dpr, cx, cy } = view, k = S * dpr, size = Math.ceil(5 * k), b = g.ride.body; sheet ||= document.createElement('canvas');
   if (sheet.width !== size) sheet.width = sheet.height = size;
   const q = sheet.getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, size, size);
   q.setTransform(k, 0, 0, -k, size / 2 - b.x * k, size / 2 + b.y * k); bike(q, g.ride, g.ride.dir, 0, false, t);
-  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 0.36; c.drawImage(sheet, dpr * (cx + (b.x - cam.x) * S) - size / 2, dpr * (cy - (b.y - cam.y) * S) - size / 2); c.restore();
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 0.36; c.drawImage(sheet, dpr * (cx + (b.x - cam.x) * S) - size / 2, dpr * (cy - (b.y - cam.y) * S) - size / 2);
+  if (g.name) { c.setTransform(dpr, 0, 0, dpr, 0, 0); c.globalAlpha = 0.85; c.font = '600 14px Outfit, system-ui, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.shadowColor = '#08191e'; c.shadowBlur = 6; c.fillText(g.name, cx + (b.x - cam.x) * S, cy - (b.y - cam.y) * S - 1.75 * S); }
+  c.restore();
 }
 
 // ---- one frame. view: { W, H (css px), dpr, S (px per metre), cx, cy (where the camera point sits on screen) }

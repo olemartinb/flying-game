@@ -33,3 +33,10 @@ export function playGhost(world, data) {
     },
   };
 }
+
+// rides a list of keys from start to finish: how many steps it took, or null if it doesn't win
+export function judge(world, data, most = 480 * 300) {
+  const g = playGhost(world, data); if (!g) return null;
+  while (g.ride.status === 'riding' && g.ride.steps < most) g.step();
+  return g.ride.status === 'won' ? g.ride.steps : null;
+}

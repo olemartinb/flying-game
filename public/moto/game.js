@@ -3,6 +3,7 @@ import { DT, TUNE, buildWorld, createRide, step, headOf } from './physics.js';
 import { LEVELS } from './levels.js';
 import { LOOKS, setLook, buildScene, bits, drawFrame } from './draw.js';
 import { stamp, recorder, playGhost } from './ghost.js';
+import { boards, cleanName } from './board.js';
 
 const $ = id => document.getElementById(id), canvas = $('view'), ctx = canvas.getContext('2d', { alpha: false });
 const store = {      // storage can be blocked (private windows, sandboxed frames): then play on without it
@@ -29,12 +30,15 @@ function load(i) {
   [world, scene] = built.get(i); best = bestOf(level.id); restart();
 }
 const fx = { t: 0, bloom: 0, face: 1, wind: 0, bits: fly };
-let ride, mode, rec, ghost = null, haunted = store.get('ghost') !== false, wasTuned = false, endedAt = 0;
+let ride, mode, rec, ghost = null, rival = null, haunted = store.get('ghost') !== false, wasTuned = false, endedAt = 0;
 let last = 0, spare = 0;
 const cam = { x: 0, y: 0, lx: 0, ly: 0, zoom: 1 };
 function restart() {
   ride = createRide(world, tune); mode = 'ready'; spare = 0; rec = recorder();
-  const kept = haunted && store.get('ghost.' + level.id); ghost = kept && kept.v === built.get(at)[2] ? playGhost(world, kept.d) : null;
+  // the ghost is the rider you picked on the leaderboard, or else your own best
+  const v = built.get(at)[2], foe = store.get('rival.' + level.id), kept = store.get('ghost.' + level.id); rival = ghost = null;
+  if (haunted && foe?.v === v && (ghost = playGhost(world, foe.d))) { rival = { name: cleanName(foe.n) || 'Rider', time: foe.s * DT }; ghost.name = rival.name; }
+  else if (haunted && kept?.v === v) ghost = playGhost(world, kept.d);
   wasTuned = !standard(); fx.bloom = 0; fx.face = ride.dir; fly.clear();
   cam.x = ride.body.x; cam.y = ride.body.y; cam.lx = 2; cam.ly = 0; cam.zoom = 1;
   // the clock waits for the first key or thumb, so every run begins the same
@@ -48,7 +52,7 @@ const input = { gas: false, brake: false, left: false, right: false, turn: false
 const sync = () => { for (const k in input) input[k] = held.has(k) || thumbs.has(k); if (mode === 'ready' && !paused() && Object.values(input).some(Boolean)) { mode = 'riding'; say(); } };
 const release = () => { held.clear(); thumbs.clear(); paintPad(); sync(); };
 addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches?.('input[type=text]')) return;      // writing a name
   if (paused()) { if (e.code === 'Escape' || e.code === 'KeyT' || e.code === 'KeyL') { e.preventDefault(); if ($('menu').hidden) panel(false); else menu(false); } return; }
   wake();
   if (e.code === 'Enter' || e.code === 'KeyR') { if (e.target.closest?.('button') && e.code === 'Enter') return; e.preventDefault(); if (!e.repeat) mode === 'won' && e.code === 'Enter' ? next() : restart(); return; }
@@ -67,7 +71,7 @@ const pads = [...document.querySelectorAll('#pad button')];
 function paintPad() { for (const b of pads) b.classList.toggle('on', thumbs.has(b.dataset.k)); }
 function readThumbs(e) {
   touchMode();
-  if (paused() || e.target.closest?.('#top, #say button')) return;
+  if (paused() || e.target.closest?.('#top, #say button, #say form')) return;
   e.preventDefault(); wake();
   if (e.type === 'touchstart' && mode === 'dead' && performance.now() - endedAt > 350) restart();
   const rects = pads.map(b => [b.dataset.k, b.getBoundingClientRect()]); thumbs.clear();
@@ -89,7 +93,7 @@ const paused = () => !$('panel').hidden || !$('menu').hidden;
 const fmt = s => { const h = Math.floor(s * 100 + 1e-6), m = Math.floor(h / 6000); return `${m}:${String(Math.floor(h / 100) % 60).padStart(2, '0')}.${String(h % 100).padStart(2, '0')}`; };
 let shown = '';
 function clock() { const s = fmt(ride.time); if (s === shown) return; shown = s; $('time').innerHTML = [...s].map(ch => `<i${/\d/.test(ch) ? '' : ' class="s"'}>${ch}</i>`).join(''); }
-function apples() { const all = level.objects.filter(o => o.type === 'apple').length; $('left').innerHTML = Array.from({ length: all }, (_, i) => `<b${i < all - ride.applesLeft ? ' class="got"' : ''}></b>`).join('') + (best ? `<span>Best ${fmt(best)}</span>` : '') + (ride.gravity[1] === -1 ? '' : `<svg width="24" height="24" viewBox="0 0 24 24" style="rotate:${Math.atan2(-ride.gravity[1], ride.gravity[0])}rad"><path d="M4 12h15M13 6l6 6-6 6"/></svg>`); $('left').setAttribute('aria-label', `${ride.applesLeft} apples left`); }
+function apples() { const all = level.objects.filter(o => o.type === 'apple').length; $('left').innerHTML = Array.from({ length: all }, (_, i) => `<b${i < all - ride.applesLeft ? ' class="got"' : ''}></b>`).join('') + (rival ? `<span>${plain(rival.name)} ${fmt(rival.time)}</span>` : best ? `<span>Best ${fmt(best)}</span>` : '') + (ride.gravity[1] === -1 ? '' : `<svg width="24" height="24" viewBox="0 0 24 24" style="rotate:${Math.atan2(-ride.gravity[1], ride.gravity[0])}rad"><path d="M4 12h15M13 6l6 6-6 6"/></svg>`); $('left').setAttribute('aria-label', `${ride.applesLeft} apples left`); }
 function say(title, text, small = '') { $('say').hidden = !title; if (title) $('say').innerHTML = `${small && `<small>${small}</small>`}<h1>${title}</h1><p>${text}</p>`; }
 function hello() {
   const fresh = at === 0 && best === null;
@@ -102,10 +106,70 @@ function ended() {
   const f = level.objects.find(o => o.type === 'flower'); if (!calm) fly.win(f.x, f.y); yay();
   const tuned = wasTuned || !standard(), record = !tuned && (best === null || ride.time < best);
   const was = best; if (record) { best = ride.time; store.set('best.' + level.id, best); store.set('ghost.' + level.id, { v: built.get(at)[2], d: rec.data }); }
-  say(fmt(ride.time), (tuned ? 'Tuned bike, so this time isn’t kept.' : record ? (was ? `New best, ${(was - ride.time).toFixed(2)} s faster.` : 'Your first finish!') : `Best is ${fmt(best)}.`) + `<br><button id="next">${at + 1 < LEVELS.length ? 'Next level' : 'All levels'}</button><button id="more">Ride again</button>`, level.name); apples();
-  $('next').onclick = next; $('more').onclick = () => restart();
+  say(fmt(ride.time), (tuned ? 'Tuned bike, so this time isn’t kept.' : rival ? cap((record && was ? 'New best, ' : '') + versus(ride.time - rival.time)) : record ? (was ? `New best, ${(was - ride.time).toFixed(2)} s faster.` : 'Your first finish!') : `Best is ${fmt(best)}.`) + `<br><button id="next">${at + 1 < LEVELS.length ? 'Next level' : 'All levels'}</button><button id="more">Ride again</button>`, level.name); $('say').insertAdjacentHTML('beforeend', '<div id="rank"></div>'); apples();
+  $('next').onclick = next; $('more').onclick = () => restart(); placed();
 }
+const cap = s => s[0].toUpperCase() + s.slice(1), versus = d => fmt(ride.time) === fmt(rival.time) ? `level with ${plain(rival.name)}.` : `${Math.max(0.01, Math.abs(d)).toFixed(2)} s ${d < 0 ? 'ahead of' : 'behind'} ${plain(rival.name)}.`;
 function next() { if (at + 1 < LEVELS.length) load(at + 1); else menu(true); }
+
+// ---- the leaderboards: a best run goes up by itself once you have a name, also one ridden while offline
+const net = boards(store), known = new Map(); let sending = false, refused = '';      // known: the last board seen for each level
+const runOf = i => { const l = LEVELS[i], g = store.get('ghost.' + l.id), t = bestOf(l.id), v = stamp(l); return t !== null && g?.v === v ? { name: cleanName(store.get('name')), stamp: v, keys: g.d, tag: `${v}:${t}:${cleanName(store.get('name'))}` } : null; };
+async function upload() {
+  if (sending || !cleanName(store.get('name'))) return; sending = true; refused = '';
+  try {
+    for (let i = 0; i < LEVELS.length; i++) {
+      const id = LEVELS[i].id, run = runOf(i); if (!run || store.get('sent.' + id) === run.tag) continue;
+      const { tag, ...body } = run, out = await net.send(id, body); if (out.offline) return;
+      if (out.rows) known.set(id, out); else refused = out.error; if (out.rows || out.final) store.set('sent.' + id, tag);
+      if (runOf(i)?.tag !== tag) i--;      // a better run or another name came in the meantime
+    }
+  } finally { sending = false; }
+}
+const plain = s => s.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
+const nameForm = (label, value = '') => `<form class="name"><input id="who" type="text" maxlength="16" placeholder="Your name" aria-label="Your name" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done" value="${plain(value)}"><button>${label}</button></form>`;
+function takeName(form, then) { form.onsubmit = e => { e.preventDefault(); const n = cleanName(form.querySelector('input').value); if (!n) { form.querySelector('input').focus(); return; } store.set('name', n); document.activeElement?.blur(); then(); }; }
+async function placed() {      // on the win screen: your place, or the question of who you are
+  const box = $('rank'), here = level.id, show = () => {
+    const b = known.get(here); if (!box.isConnected || !b) return;
+    if (b.me) {
+      const a = b.ahead && b.me.rank > 1 ? b.ahead : null; box.innerHTML = `<button>Number ${b.me.rank} of ${b.total}</button>` + (a ? `<button>Race ${plain(String(a.name))}</button>` : '');
+      box.firstChild.onclick = () => menu(true, 'boards'); if (a) box.lastChild.onclick = async e => { const t = e.target; t.disabled = true; t.textContent = 'Fetching…'; const no = await race(at, a.id); if (no) t.textContent = no; };
+    }
+    else if (!cleanName(store.get('name')) && runOf(at)) { box.innerHTML = nameForm('Join the leaderboard'); takeName(box.firstChild, async () => { box.textContent = 'Sending your run…'; await upload(); if (box.isConnected && !known.get(here)?.me) box.textContent = refused || 'No connection. Your run is kept and goes up later.'; else show(); }); }
+    else box.innerHTML = '';
+  };
+  if (cleanName(store.get('name'))) await upload();
+  const b = await net.top(here); if (b.rows) known.set(here, b); show();
+}
+// picks whose ghost to race on a level (no id: your own again) and goes there; gives back what went wrong, if anything
+async function race(i, id) {
+  const l = LEVELS[i], from = level;
+  if (id) {
+    const r = await net.run(l.id, id); if (r.error) return r.offline ? 'No connection' : r.error;
+    if (r.stamp !== stamp(l) || !playGhost(buildWorld(l), r.keys)) return 'The game has changed. Reload the page.';
+    if (level !== from || mode === 'riding' && $('menu').hidden) return '';      // already off on another ride
+    store.set('rival.' + l.id, { v: r.stamp, n: r.name, s: r.steps, d: r.keys });
+  } else store.set('rival.' + l.id, null);
+  haunted = true; store.set('ghost', true); if (!$('menu').hidden) menu(false); load(i); return '';
+}
+let looking = 0;
+async function showBoard(i = looking) {
+  looking = (i + LEVELS.length) % LEVELS.length; const n = looking, l = LEVELS[n], list = $('ranks'); $('which').textContent = `${n + 1}. ${l.name}`; $('chart').innerHTML = maps[n];
+  const draw = b => {
+    const name = cleanName(store.get('name')), row = r => `<li><button data-run="${r.me ? 0 : +r.id}"${r.me ? ' class="me"' : ''}><b>${r.rank}</b><span>${plain(String(r.name))}</span><i>${fmt(r.steps * DT)}</i></button></li>`;
+    $('tip').textContent = b.rows.length ? 'Tap a rider to race their ghost.' : ''; list.innerHTML = b.rows.length ? b.rows.map(row).join('') + (b.me && b.me.rank > b.rows.length ? row(b.me) : '') : '<p>Nobody has finished this one yet.</p>';
+    $('you').innerHTML = nameForm(name ? 'Change name' : 'Save name', name); takeName($('you').firstChild, async () => { $('you').innerHTML = '<p>Saving…</p>'; await upload(); showBoard(); });
+  };
+  if (known.has(l.id)) draw(known.get(l.id)); else { $('tip').textContent = ''; list.innerHTML = '<p>Loading…</p>'; $('you').innerHTML = ''; }
+  const b = await net.top(l.id); if (n !== looking || $('boards').hidden) return;
+  if (b.rows) { known.set(l.id, b); draw(b); } else if (!known.has(l.id)) list.innerHTML = '<p>The leaderboards can’t be reached from here. They open on carrotomania.olemart.in.</p>';
+}
+$('ranks').onclick = async e => { const b = e.target.closest('button'); if (!b) return; wake(); const n = looking; $('tip').textContent = 'Fetching the ride…'; const no = await race(n, +b.dataset.run); if (no) $('tip').textContent = no; };
+$('before').onclick = () => showBoard(looking - 1); $('after').onclick = () => showBoard(looking + 1);
+function tab(name) { const b = name === 'boards'; $('boards').hidden = !b; $('grid').hidden = b; $('t-levels').setAttribute('aria-selected', !b); $('t-boards').setAttribute('aria-selected', b); if (b) showBoard(at); }
+$('t-levels').onclick = () => tab('levels'); $('t-boards').onclick = () => tab('boards');
+addEventListener('online', upload);
 
 // ---- the level menu: a small map of each, with your best time
 const maps = LEVELS.map(l => {
@@ -113,10 +177,10 @@ const maps = LEVELS.map(l => {
   const d = l.polys.map(p => 'M' + p.map(([x, y]) => `${(x - x0).toFixed(1)} ${(y1 - y).toFixed(1)}`).join('L') + 'Z').join(''), dot = { apple: '#ff4757', killer: L.soil, flower: '#ffc933' };
   return `<svg viewBox="0 0 ${w} ${y1 - Math.min(...ys)}" style="background:${L.soil}"><path fill-rule="evenodd" fill="${L.hills[1][0]}" d="${d}"/>${l.objects.map(o => `<circle cx="${o.x - x0}" cy="${y1 - o.y}" r="${w * 0.014 + 0.25}" fill="${dot[o.type]}"/>`).join('')}</svg>`;
 });
-function menu(open) {
+function menu(open, page = 'levels') {
   release(); $('menu').hidden = !open; if (!open) { last = 0; document.activeElement?.blur(); return; }
   $('grid').innerHTML = LEVELS.map((l, i) => { const t = bestOf(l.id); return `<button data-i="${i}"${i === at ? ' class="now"' : ''}>${maps[i]}<b>${i + 1}. ${l.name}</b><span${t === null ? '>Not finished' : ` class="done">${fmt(t)}`}</span></button>`; }).join('');
-  $('menu').scrollTop = 0; const now = $('grid').children[at]; now.focus({ preventScroll: true }); if (now.getBoundingClientRect().bottom > innerHeight) now.scrollIntoView({ block: 'center' });
+  tab(page); $('menu').scrollTop = 0; if (page !== 'levels') return; const now = $('grid').children[at]; now.focus({ preventScroll: true }); if (now.getBoundingClientRect().bottom > innerHeight) now.scrollIntoView({ block: 'center' });
 }
 $('grid').onclick = e => { const b = e.target.closest('button'); if (!b) return; wake(); menu(false); load(+b.dataset.i); };
 $('shut').onclick = () => menu(false);
@@ -135,7 +199,7 @@ $('reset').onclick = () => { Object.assign(tune, TUNE); store.set('tune', tune);
 $('close').onclick = () => { wake(); panel(false); restart(); };
 $('tune').onclick = () => panel($('panel').hidden);
 $('again').onclick = () => { wake(); restart(); document.activeElement?.blur(); };
-$('haunt').onclick = () => { haunted = !haunted; store.set('ghost', haunted); showTune(); if (!haunted) ghost = null; };
+$('haunt').onclick = () => { haunted = !haunted; store.set('ghost', haunted); showTune(); if (!haunted) ghost = rival = null; apples(); };
 $('sound').onclick = () => { mute(); showTune(); };
 
 // ---- sound: all of it made on the spot, like Carrot Flight's
@@ -222,6 +286,6 @@ function frame(now) {
 }
 
 if (touch.on) document.body.classList.add('touch');
-load(at); size(); requestAnimationFrame(frame);
+load(at); size(); requestAnimationFrame(frame); upload();
 // for tests and tinkering
-window.moto = { get ride() { return ride; }, get mode() { return mode; }, input, restart, load, next, get level() { return level; }, get ghost() { return ghost; } };
+window.moto = { get ride() { return ride; }, get mode() { return mode; }, input, restart, load, next, get level() { return level; }, get ghost() { return ghost; }, get rival() { return rival; } };

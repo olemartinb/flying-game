@@ -16,7 +16,8 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ urls: lanUrls(), publicUrl, online: clients.size }));
   }
-  const p = path.join(ROOT, url === '/' ? 'index.html' : url);
+  if (url === '/moto') { res.writeHead(302, { Location: '/moto/' }); return res.end(); }
+  const p = path.join(ROOT, url.endsWith('/') ? url + 'index.html' : url);   // a folder serves its index.html
   if (!p.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
   fs.readFile(p, (e, d) => {
     if (e) { res.writeHead(404); return res.end('not found'); }

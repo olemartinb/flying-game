@@ -3,12 +3,23 @@
 import { clearance, headOf, SIZE } from './physics.js';
 
 const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos;
+// four times of day; a level names the one it wants
+export const LOOKS = {
+  dawn: { sky: ['#0c4656', '#2c7f86', '#a9cdb4', '#ffd9ab'], sun: '#fff1cf', glow: '255,214,160', cloud: 'rgba(255,255,255,.16)', soil: '#0b2228', soil1: '#0f2d34', soil2: '#143a42', buried: '#1a4750', turf: '#b9ee7f',
+    hills: [['#93bfb1', '#d5d3b3'], ['#5c9f9b', '#9dc3b0'], ['#2c7277', '#5b9c98']], trees: ['#569895', '#286b71'] },
+  mist: { sky: ['#2f6583', '#6ba5bb', '#cadfd9', '#f8efd6'], sun: '#fffdf2', glow: '255,246,220', cloud: 'rgba(255,255,255,.3)', soil: '#102634', soil1: '#163142', soil2: '#1d3e52', buried: '#244c62', turf: '#c3ee72',
+    hills: [['#b2cfd0', '#e3e6d6'], ['#86b2b9', '#bcd5d0'], ['#4d8796', '#86b2b7']], trees: ['#7dabb3', '#447c8b'] },
+  dusk: { sky: ['#4a1f38', '#a13f52', '#ee8f72', '#ffd8a6'], sun: '#fff3d6', glow: '255,206,150', cloud: 'rgba(255,225,205,.2)', soil: '#21111f', soil1: '#2d182a', soil2: '#3a2136', buried: '#482b44', turf: '#ffcf5c',
+    hills: [['#c4717b', '#eeb096'], ['#94506d', '#c57c80'], ['#5b3252', '#94536e']], trees: ['#8b4a68', '#532d4b'] },
+  night: { sky: ['#071521', '#11384a', '#33707a', '#8db8a6'], sun: '#f1f8ee', glow: '200,235,220', cloud: 'rgba(255,255,255,.08)', soil: '#040d13', soil1: '#091922', soil2: '#0f2632', buried: '#143240', turf: '#7ff0c6', stars: true,
+    hills: [['#427f86', '#6ba29d'], ['#2c626d', '#4b8a8d'], ['#1a4452', '#33707a']], trees: ['#28596a', '#173d4b'] },
+};
 const C = {
-  sky: ['#0c4656', '#2c7f86', '#a9cdb4', '#ffd9ab'], sun: '#fff1cf', glow: '255,214,160', cloud: 'rgba(255,255,255,.16)',
-  soil: '#0b2228', soil1: '#0f2d34', soil2: '#143a42', buried: '#1a4750', turf: '#b9ee7f',
   carrot: '#ff7a1f', carrotLight: '#ff9b47', carrotDark: '#de5a0c', leaf: '#8fdc5a', leafDark: '#5cb243',
   ink: '#08191e', bike: '#f6f7f2', bikeShade: '#c9d3cf', steel: '#6f8a8d', apple: '#ff4757', appleDark: '#d92b45', burr: '#ff2e63', burrDark: '#5c0f2b', sunflower: '#ffc933',
+  ...LOOKS.dawn,
 };
+export const setLook = name => Object.assign(C, { stars: false }, LOOKS[name] || LOOKS.dawn);
 function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
 
 export function inAir(polys, x, y) {
@@ -71,9 +82,9 @@ const BURIED = {
 
 // ---- the far country, in layers that slide at their own speeds, each fading into the haze below it
 const LAYERS = [
-  { k: 0.04, base: 0.47, amp: 0.055, fill: ['#93bfb1', '#d5d3b3'], f: [0.0019, 0.0049] },
-  { k: 0.09, base: 0.385, amp: 0.05, fill: ['#5c9f9b', '#9dc3b0'], f: [0.0027, 0.0063], trees: ['#569895', 0.055, 0.62] },
-  { k: 0.17, base: 0.27, amp: 0.05, fill: ['#2c7277', '#5b9c98'], f: [0.0035, 0.0081], trees: ['#286b71', 0.12, 0.5] },
+  { k: 0.04, base: 0.47, amp: 0.055, f: [0.0019, 0.0049] },
+  { k: 0.09, base: 0.385, amp: 0.05, f: [0.0027, 0.0063], trees: [0, 0.055, 0.62] },
+  { k: 0.17, base: 0.27, amp: 0.05, f: [0.0035, 0.0081], trees: [1, 0.12, 0.5] },
 ];
 const ridge = (L, x) => sin(x * L.f[0] + L.k * 40) + 0.5 * sin(x * L.f[1] + L.k * 90);
 const noise = i => { const v = sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
@@ -84,6 +95,7 @@ function backdrop(c, W, H, cam, S, t) {
   const g = c.createRadialGradient(sx, sy, u * 0.06, sx, sy, R); g.addColorStop(0, `rgba(${C.glow},.85)`); g.addColorStop(0.35, `rgba(${C.glow},.3)`); g.addColorStop(1, `rgba(${C.glow},0)`);
   c.fillStyle = g; c.fillRect(sx - R, sy - R, R * 2, R * 2);
   c.fillStyle = C.sun; c.beginPath(); c.arc(sx, sy, u * 0.095, 0, TAU); c.fill();
+  if (C.stars) { c.fillStyle = 'rgba(255,255,255,.7)'; for (let i = 0; i < 60; i++) { c.globalAlpha = 0.25 + 0.75 * noise(i + 0.3); c.beginPath(); c.arc(noise(i) * W, noise(i + 0.7) * H * 0.38, 0.7 + noise(i + 0.9), 0, TAU); c.fill(); } c.globalAlpha = 1; }
   c.fillStyle = C.cloud;      // long thin bars of cloud
   for (let i = 0; i < 6; i++) {
     const span = W + 700, w = u * (0.22 + 0.3 * noise(i)), h = Math.max(3, u * 0.012), x = (((i * 431 - cam.x * S * 0.025 + t * 4) % span) + span) % span - 350, y = H * (0.2 + 0.045 * i);
@@ -92,14 +104,14 @@ function backdrop(c, W, H, cam, S, t) {
   for (const L of LAYERS) {
     const off = cam.x * S * L.k, y0 = H * (1 - L.base) - lift + cam.y * S * L.k * 0.5, A = H * L.amp;
     if (L.trees) {      // slim poplars in loose groups
-      const [colour, size, some] = L.trees, gap = u * size * 0.62; c.fillStyle = colour; c.beginPath();
+      const [which, size, some] = L.trees, gap = u * size * 0.62; c.fillStyle = C.trees[which]; c.beginPath();
       for (let i = Math.floor(off / gap) - 1; i < (off + W) / gap + 1; i++) {
         if (noise(Math.floor(i / 5) + L.k * 100) < some) continue;
         const wx = (i + 0.6 * noise(i)) * gap, x = wx - off, h = u * size * (0.7 + 0.8 * noise(i + 0.5)), y = y0 - A * ridge(L, wx); c.moveTo(x + h * 0.15, y - h * 0.42); c.ellipse(x, y - h * 0.42, h * 0.15, h * 0.62, 0, 0, TAU);
       }
       c.fill();
     }
-    const g = c.createLinearGradient(0, y0 - A * 1.5, 0, y0 + H * 0.2); g.addColorStop(0, L.fill[0]); g.addColorStop(1, L.fill[1]);
+    const g = c.createLinearGradient(0, y0 - A * 1.5, 0, y0 + H * 0.2); const [near, haze] = C.hills[LAYERS.indexOf(L)]; g.addColorStop(0, near); g.addColorStop(1, haze);
     c.fillStyle = g; c.beginPath(); c.moveTo(0, H); for (let x = 0; x <= W + 16; x += 16) c.lineTo(x, y0 - A * ridge(L, x + off)); c.lineTo(W + 16, H); c.fill();
   }
 }
@@ -213,6 +225,16 @@ export function bits() {
   };
 }
 
+// the best run rides along as a pale shape: drawn whole on a sheet of its own first, so nothing shows through itself
+let sheet = null;
+function ghostly(c, g, view, cam, t) {
+  const { S, dpr, cx, cy } = view, k = S * dpr, size = Math.ceil(5 * k), b = g.ride.body; sheet ||= document.createElement('canvas');
+  if (sheet.width !== size) sheet.width = sheet.height = size;
+  const q = sheet.getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, size, size);
+  q.setTransform(k, 0, 0, -k, size / 2 - b.x * k, size / 2 + b.y * k); bike(q, g.ride, g.ride.dir, 0, false, t);
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 0.36; c.drawImage(sheet, dpr * (cx + (b.x - cam.x) * S) - size / 2, dpr * (cy - (b.y - cam.y) * S) - size / 2); c.restore();
+}
+
 // ---- one frame. view: { W, H (css px), dpr, S (px per metre), cx, cy (where the camera point sits on screen) }
 export function drawFrame(c, scene, ride, cam, view, fx) {
   const { W, H, dpr, S, cx, cy } = view, { t } = fx, level = scene.world.level;
@@ -230,6 +252,7 @@ export function drawFrame(c, scene, ride, cam, view, fx) {
   c.fillStyle = C.buried; for (const b of scene.buried) if (seen(b)) { c.save(); c.translate(b.x, b.y); c.rotate(b.a); c.beginPath(); BURIED[b.kind](c, b.size); c.fill(); c.restore(); }
 
   level.objects.forEach((o, i) => { if (ride.taken[i] || !seen(o)) return; if (o.type === 'apple') apple(c, o, t, i); else if (o.type === 'killer') burr(c, o, t, i); });
+  if (fx.ghost) ghostly(c, fx.ghost, view, cam, t);
   bike(c, ride, fx.face, fx.wind, ride.status === 'dead', t);
   fx.bits.draw(c);
 }

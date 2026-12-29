@@ -30,10 +30,15 @@ Mouse or arrows fly; W/S throttle and air brake; Shift boosts; Space launches wh
 
 ## Carrot Moto
 
-A second game on the same site, at `/moto/`: a side-view bike game in the spirit of Elasto Mania. Eat every apple, then touch the sunflower, and keep your head off the ground. It plays on a phone, upright or sideways.
+A second game, live on its own at [carrotomania.olemart.in](https://carrotomania.olemart.in) and also served here at `/moto/`: a side-view bike game in the spirit of Elasto Mania. Eat every apple, then touch the sunflower, and keep your head off the ground. It plays on a phone, upright or sideways.
 
 - `public/moto/physics.js` and `levels.js` have no browser calls, so `npm test` can ride them. A search bot proves that each level can be finished.
+- `ghost.js` keeps the best run as its key presses and replays them through the same physics.
 - `draw.js` paints the scene, `game.js` handles keys, thumbs, camera, sound and saved times.
 - The font is Outfit (SIL Open Font License, included).
 
-Arrow keys or WASD ride, Space turns around, Enter restarts, T tunes the bike, M mutes.
+Arrow keys or WASD ride, Space turns around, Enter restarts, L opens the levels, T tunes the bike, M mutes.
+
+After changing a level, let the bot find a way through it again: `node tests/moto/find-rides.js <level-id>`.
+
+`npm run deploy:moto` puts `public/moto` on carrotomania.olemart.in (`sites/carrotomania/wrangler.jsonc`). It needs CLOUDFLARE_API_TOKEN.

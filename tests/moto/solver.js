@@ -36,5 +36,11 @@ export function solve(world, { beam = 80, seconds = 60 } = {}) {
   }
   return null;
 }
+// rides a list of keys, one per tenth of a second, from the start
+export function replay(world, keys) {
+  const ride = createRide(world);
+  for (const k of keys) { ride.turnHeld = false; for (let i = 0; i < HOLD && ride.status === 'riding'; i++) step(ride, KEYS[k]); }
+  return ride;
+}
 export const inputOf = k => KEYS[k];
 export { HOLD };

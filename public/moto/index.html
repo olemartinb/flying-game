@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Carrot Moto</title>
-<meta name="claude:search" content="A side-view motorbike physics game in the style of Elasto Mania. Ride a carrot on a springy electric bike through a calm, minimal landscape at low sun, eat every apple, then touch the sunflower. Plays with arrow keys or with round thumb buttons on a phone.">
+<meta name="claude:search" content="A side-view motorbike physics game in the style of Elasto Mania. Ride a carrot on a springy electric bike through a calm, minimal landscape at low sun, eat every apple, then touch the sunflower. Ten levels, some with changing gravity, and a ghost of your best run. Plays with arrow keys or with round thumb buttons on a phone.">
 <meta name="theme-color" content="#0c4656">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <style>
@@ -17,7 +17,7 @@
   button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
   svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 
-  #hud { position: fixed; top: calc(14px + var(--t)); left: calc(20px + var(--l)); pointer-events: none; }
+  #hud { position: fixed; top: calc(14px + var(--t)); left: calc(20px + var(--l)); pointer-events: none; text-shadow: 0 1px 10px #08191e80; }
   #time { font-size: 40px; font-weight: 600; line-height: 1; display: flex; } #time i { font-style: normal; width: .62em; text-align: center; } #time i.s { width: .28em; } #time i:first-child { width: auto; margin-right: .03em; }
   #left { display: flex; align-items: center; gap: 6px; margin-top: 9px; min-height: 20px; font-size: 15px; }
   #left b { width: 11px; height: 11px; border-radius: 50%; background: #ff4757; box-shadow: 0 0 0 2px #fff; } #left b.got { background: none; opacity: .45; } #left span { margin-left: 6px; }
@@ -44,12 +44,22 @@
   #panel input { grid-column: 1 / -1; -webkit-appearance: none; appearance: none; width: 100%; height: 40px; margin: 0; background: none; touch-action: pan-y; cursor: pointer; }
   #panel input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--carrot) var(--at, 50%), #2a5059 var(--at, 50%)); } #panel input::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--carrot) var(--at, 50%), #2a5059 var(--at, 50%)); }
   #panel input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -10px; border-radius: 50%; background: #fff; } #panel input::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: #fff; }
-  #panel div { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; } #panel button { flex: 1 1 96px; min-height: 52px; border-radius: 26px; background: #1c444d; font-weight: 600; } #panel #close { background: var(--carrot); color: var(--ink); }
+  #panel div { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; } #panel button { flex: 1 1 120px; min-height: 52px; border-radius: 26px; background: #1c444d; font-weight: 600; } #panel #close { background: var(--carrot); color: var(--ink); }
+  #say button { pointer-events: auto; margin: 16px 5px 0; min-height: 52px; padding: 0 26px; border-radius: 26px; font-weight: 600; background: #fff; color: var(--ink); } #say button:first-of-type { background: var(--carrot); }
+  #say small { display: block; font-size: 16px; margin-bottom: 6px; }
+  #menu { position: fixed; inset: 0; background: var(--sheet); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; } #menu[hidden] { display: none; }
+  #menu section { max-width: 1080px; margin: 0 auto; padding: calc(18px + var(--t)) calc(20px + var(--r)) calc(28px + var(--b)) calc(20px + var(--l)); }
+  #menu header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; } #menu h2 { margin: 0; font-size: 40px; line-height: 1.1; font-weight: 700; letter-spacing: -.03em; }
+  #shut { width: 46px; height: 46px; border-radius: 50%; background: #1c444d; display: grid; place-items: center; } #shut svg { width: 22px; height: 22px; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  #grid button { display: block; text-align: left; border-radius: 20px; overflow: hidden; background: #133842; touch-action: pan-y; } #grid button.now { box-shadow: 0 0 0 3px var(--carrot); }
+  #grid svg { display: block; width: 100%; height: 92px; padding: 10px; stroke: none; } #grid b { display: block; padding: 11px 14px 0; font-weight: 600; line-height: 1.2; } #grid span { display: block; padding: 2px 14px 13px; color: #a9c6c8; font-size: 15px; } #grid span.done { color: #b9ee7f; }
   @media (min-width: 700px) and (min-height: 600px) { #panel { align-items: center; } #panel form { border-radius: 28px; } }
   @media (max-width: 500px) { #say { top: calc(100px + var(--t)); } #say h1 { font-size: 56px; } }
   @media (max-width: 500px) and (max-height: 700px) { #say { top: calc(84px + var(--t)); } #say h1 { font-size: 42px; } #say p { font-size: 16px; margin-top: 6px; } #say em { margin-top: 8px; padding: 5px 16px; } }
+  @media (max-width: 380px) { #time { font-size: 31px; } #top { gap: 7px; } #top button { width: 42px; height: 42px; } #hud { left: 14px; } }
   @media (max-width: 360px) { #say h1 { font-size: 36px; } #say p { font-size: 15px; line-height: 1.25; } #say em { margin-top: 5px; } }
-  @media (max-height: 460px) { #say { top: 14px; padding: 0 180px; } #say h1 { font-size: 40px; } #say p { font-size: 16px; margin-top: 4px; } #say em { margin-top: 6px; padding: 4px 16px; } #time { font-size: 34px; }
+  @media (max-height: 460px) { #say { top: 14px; padding: 0 180px; } #say h1 { font-size: 40px; } #say p { font-size: 16px; margin-top: 4px; } #say em { margin-top: 6px; padding: 4px 16px; } #say button { margin-top: 8px; min-height: 46px; } #say small { display: none; } #time { font-size: 34px; }
     #panel form { width: min(660px, 100%); padding: 14px 26px calc(14px + var(--b)); } #rows { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; } #panel h2 { font-size: 24px; } #panel p { margin: 0; } #panel div { margin-top: 8px; } #panel button { min-height: 46px; } }
 </style>
 </head>
@@ -57,6 +67,7 @@
 <canvas id="view" aria-label="Carrot Moto"></canvas>
 <div id="hud"><div id="time" role="timer"></div><div id="left"></div></div>
 <div id="top">
+  <button id="levels" aria-label="Levels"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></button>
   <button id="again" aria-label="Restart"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19.5 3.5v4.2h-4.2"/></svg></button>
   <button id="tune" aria-label="Bike settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="9.5" cy="17" r="2.3"/></svg></button>
 </div>
@@ -68,7 +79,8 @@
   <button id="gas" data-k="gas">Gas</button>
 </div>
 <div id="say" aria-live="polite"></div>
-<div id="panel" hidden><form id="sliders"><h2>Tune the bike</h2><p id="note"></p><section id="rows"></section><div><button type="button" id="sound"></button><button type="button" id="reset">Standard bike</button><button type="button" id="close">Ride</button></div></form></div>
+<div id="menu" hidden><section><header><h2>Levels</h2><button id="shut" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div id="grid"></div></section></div>
+<div id="panel" hidden><form id="sliders"><h2>Tune the bike</h2><p id="note"></p><section id="rows"></section><div><button type="button" id="sound"></button><button type="button" id="haunt"></button><button type="button" id="reset">Standard bike</button><button type="button" id="close">Ride</button></div></form></div>
 <script type="module" src="game.js"></script>
 </body>
 </html>

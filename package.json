@@ -7,7 +7,8 @@
     "test": "node --test \"tests/**/*.test.js\"",
     "dev": "vite dev",
     "build": "vite build",
-    "deploy": "bun \"$HOME/.claude/LIFEOS/TOOLS/CfEnv.ts\" deploy"
+    "deploy": "bun \"$HOME/.claude/LIFEOS/TOOLS/CfEnv.ts\" deploy",
+    "deploy:moto": "npx wrangler@4.177.0 deploy --config sites/carrotomania/wrangler.jsonc"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.0-beta.sha-ad79608dd",

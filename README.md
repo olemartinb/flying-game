@@ -33,7 +33,7 @@ Mouse or arrows fly; W/S throttle and air brake; Shift boosts; Space launches wh
 A second game on the same site, at `/moto/`: a side-view bike game in the spirit of Elasto Mania. Eat every apple, then touch the sunflower, and keep your head off the ground. It plays on a phone, upright or sideways.
 
 - `public/moto/physics.js` and `levels.js` have no browser calls, so `npm test` can ride them. A search bot proves that each level can be finished.
-- `draw.js` paints the garden, `game.js` handles keys, thumbs, camera, sound and saved times.
-- The font is Caveat Brush (SIL Open Font License, included).
+- `draw.js` paints the scene, `game.js` handles keys, thumbs, camera, sound and saved times.
+- The font is Outfit (SIL Open Font License, included).
 
 Arrow keys or WASD ride, Space turns around, Enter restarts, T tunes the bike, M mutes.

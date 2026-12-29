@@ -79,14 +79,14 @@ const over = () => mode === 'dead' || mode === 'won';
 const fmt = s => { const h = Math.floor(s * 100 + 1e-6), m = Math.floor(h / 6000); return `${m}:${String(Math.floor(h / 100) % 60).padStart(2, '0')}.${String(h % 100).padStart(2, '0')}`; };
 let shown = '';
 function clock() { const s = fmt(ride.time); if (s === shown) return; shown = s; $('time').innerHTML = [...s].map(ch => `<i${/\d/.test(ch) ? '' : ' class="s"'}>${ch}</i>`).join(''); }
-function apples() { const all = level.objects.filter(o => o.type === 'apple').length; $('left').innerHTML = Array.from({ length: all }, (_, i) => `<b${i < all - ride.applesLeft ? ' class="got"' : ''}></b>`).join('') + (best ? `<span>&nbsp;best ${fmt(best)}</span>` : ''); $('left').setAttribute('aria-label', `${ride.applesLeft} apples left`); }
+function apples() { const all = level.objects.filter(o => o.type === 'apple').length; $('left').innerHTML = Array.from({ length: all }, (_, i) => `<b${i < all - ride.applesLeft ? ' class="got"' : ''}></b>`).join('') + (best ? `<span>Best ${fmt(best)}</span>` : ''); $('left').setAttribute('aria-label', `${ride.applesLeft} apples left`); }
 function say(title, text) { $('say').hidden = !title; if (title) $('say').innerHTML = `<h1>${title}</h1><p>${text}</p>`; }
 function hello() {
-  say('Carrot Moto', 'Eat every apple, then touch the sunflower. Keep your head off the ground.<br>' + (touch.on ? 'Hold Gas to start.' : '<kbd>↑</kbd> gas <kbd>↓</kbd> brake <kbd>←</kbd> <kbd>→</kbd> lean <kbd>Space</kbd> turn'));
+  say('Carrot Moto', 'Eat every apple, then touch the sunflower. Keep your head off the ground.<br>' + (touch.on ? '<em>Hold Gas to start</em>' : '<kbd>↑</kbd>Gas <kbd>↓</kbd>Brake <kbd>←</kbd><kbd style="margin-left:0">→</kbd>Lean <kbd>Space</kbd>Turn'));
 }
 function ended() {
   mode = ride.status; endedAt = performance.now();
-  const retry = touch.on ? 'Tap to try again.' : '<kbd>Enter</kbd> to try again';
+  const retry = touch.on ? '<em>Tap to try again</em>' : '<kbd>Enter</kbd>Try again';
   if (mode === 'dead') { const h = headOf(ride); fly.crash(h.x, h.y, ride.body.vx, ride.body.vy); boo(); say(ride.cause === 'killer' ? 'Burr!' : 'Bonk!', retry); return; }
   const f = level.objects.find(o => o.type === 'flower'); if (!calm) fly.win(f.x, f.y); yay();
   const tuned = wasTuned || !standard(), record = !tuned && (best === null || ride.time < best);
@@ -97,7 +97,7 @@ function ended() {
 // ---- settings panel
 $('rows').innerHTML = SLIDERS.map(([k, name, lo, hi]) => `<label for="s-${k}">${name}<output id="o-${k}"></output><input id="s-${k}" type="range" min="${lo}" max="${hi}" step="${(hi - lo) / 100}"></label>`).join('');
 function showTune() {
-  for (const [k] of SLIDERS) { $('s-' + k).value = tune[k]; $('o-' + k).textContent = Math.round(tune[k] / TUNE[k] * 100) + '%'; }
+  for (const [k, , lo, hi] of SLIDERS) { $('s-' + k).value = tune[k]; $('s-' + k).style.setProperty('--at', `${(tune[k] - lo) / (hi - lo) * 100}%`); $('o-' + k).textContent = Math.round(tune[k] / TUNE[k] * 100) + '%'; }
   $('note').textContent = standard() ? 'This is the standard bike.' : 'Times are only kept on the standard bike.'; $('sound').textContent = snd_off ? 'Sound off' : 'Sound on';
 }
 for (const [k] of SLIDERS) $('s-' + k).addEventListener('input', e => { tune[k] = Math.abs(e.target.value / TUNE[k] - 1) < 0.012 ? TUNE[k] : +e.target.value; wasTuned ||= !standard(); applyTune(); store.set('tune', tune); showTune(); });

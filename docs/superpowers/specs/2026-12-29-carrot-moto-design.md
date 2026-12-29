@@ -7,7 +7,7 @@
 - Eat every apple, then touch the flower. Head on the ground or any killer is instant death; one key restarts at once. Some apples change gravity.
 - Ten original levels, from a gentle hill to loops, hooks and upside-down sections.
 - Times to the hundredth, best time per level saved on the device, ghost of the best run.
-- Hand-drawn vegetable-garden look: soil, roots, layered hills.
+- Modern, minimal look (changed on request after the first test ride): low sun over flat, calm layers, dark ground with one bright grass edge, a slim white electric bike, and orange kept for the carrot and the gas. Text sits straight on the picture, set in Outfit; no cards.
 
 **Not now.** Online top list, level editor, live racing.
 

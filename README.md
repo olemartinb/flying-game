@@ -42,4 +42,4 @@ Arrow keys or WASD ride, Space turns around, Enter restarts, L opens the levels,
 
 After changing a level, let the bot find a way through it again: `node tests/moto/find-rides.js <level-id>`.
 
-`npm run deploy:moto` puts `public/moto` on carrotomania.olemart.in (`sites/carrotomania/wrangler.jsonc`). It needs CLOUDFLARE_API_TOKEN.
+`npm run deploy:moto` packs `public/moto` into the Worker (`sites/carrotomania/`) and puts it on carrotomania.olemart.in. It needs CLOUDFLARE_API_TOKEN.

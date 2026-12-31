@@ -1,6 +1,7 @@
-// carrotomania.olemart.in: public/moto is served as it is; /api keeps the leaderboards.
+// carrotomania.olemart.in: the files of public/moto, and /api for the leaderboards.
 // A time is never taken on trust: the run comes in as its key presses and is ridden again here, with the game's own physics.
 import { DurableObject } from 'cloudflare:workers';
+import FILES from './files.js';      // made by pack.js
 import { buildWorld } from '../../public/moto/physics.js';
 import { LEVELS } from '../../public/moto/levels.js';
 import { judge, stamp } from '../../public/moto/ghost.js';
@@ -49,10 +50,19 @@ export class Board extends DurableObject {
 // the phone's secret id is only ever kept scrambled
 const scramble = async id => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('carrotomania:' + id)))].slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('');
 
+// always asked for afresh (a few bytes when nothing changed), so nobody plays with half an old version
+function file(req, path) {
+  const f = FILES[path === '/index.html' ? '/' : path]; if (!f) return new Response('not found', { status: 404 });
+  if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('not like that', { status: 405 });
+  const [type, hash, body] = f, headers = { 'Content-Type': type, ETag: `"${hash}"`, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' };
+  if ((req.headers.get('if-none-match') || '').includes(hash)) return new Response(null, { status: 304, headers });
+  return new Response(req.method === 'HEAD' ? null : Uint8Array.from(atob(body), ch => ch.charCodeAt(0)), { headers });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), id = url.searchParams.get('level'), level = LEVELS.find(l => l.id === id);
-    if (url.pathname !== '/api/board') return new Response('not found', { status: 404 });
+    if (url.pathname !== '/api/board') return file(req, url.pathname);
     if (!level) return json({ error: 'No such level.' }, 404);
     const secret = req.headers.get('x-player') || '', player = /^[\w-]{16,64}$/.test(secret) ? await scramble(secret) : '';
     const board = env.BOARD.get(env.BOARD.idFromName(`${id}:${stamp(level)}`));

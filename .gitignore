@@ -7,3 +7,4 @@ dist/
 *.log
 .cloudflare/
 .leaderboard.json
+sites/carrotomania/files.js

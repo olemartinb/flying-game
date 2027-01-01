@@ -27,7 +27,7 @@ let level, world, scene, best, at = Math.max(0, LEVELS.findIndex(l => l.id === s
 function load(i) {
   at = i; level = LEVELS[i]; store.set('level', level.id); setLook(level.look);
   if (!built.has(i)) { const w = buildWorld(level); built.set(i, [w, buildScene(w), stamp(level)]); }
-  [world, scene] = built.get(i); best = bestOf(level.id); restart();
+  [world, scene] = built.get(i); best = bestOf(level.id); restart(); look(level.id);
 }
 const fx = { t: 0, bloom: 0, face: 1, wind: 0, bits: fly };
 let ride, mode, rec, ghost = null, rival = null, haunted = store.get('ghost') !== false, wasTuned = false, endedAt = 0;
@@ -42,14 +42,14 @@ function restart() {
   wasTuned = !standard(); fx.bloom = 0; fx.face = ride.dir; fly.clear();
   cam.x = ride.body.x; cam.y = ride.body.y; cam.lx = 2; cam.ly = 0; cam.zoom = 1;
   // the clock waits for the first key or thumb, so every run begins the same
-  hello(); apples();
+  hello(); apples(); podium();
 }
 
 // ---- keys and thumbs
 const touch = { on: matchMedia('(pointer: coarse)').matches }, held = new Set(), thumbs = new Set();
 const KEYS = { ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'turn' };
 const input = { gas: false, brake: false, left: false, right: false, turn: false };
-const sync = () => { for (const k in input) input[k] = held.has(k) || thumbs.has(k); if (mode === 'ready' && !paused() && Object.values(input).some(Boolean)) { mode = 'riding'; say(); } };
+const sync = () => { for (const k in input) input[k] = held.has(k) || thumbs.has(k); if (mode === 'ready' && !paused() && Object.values(input).some(Boolean)) { mode = 'riding'; say(); podium(); } };
 const release = () => { held.clear(); thumbs.clear(); paintPad(); sync(); };
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches?.('input[type=text]')) return;      // writing a name
@@ -71,7 +71,7 @@ const pads = [...document.querySelectorAll('#pad button')];
 function paintPad() { for (const b of pads) b.classList.toggle('on', thumbs.has(b.dataset.k)); }
 function readThumbs(e) {
   touchMode();
-  if (paused() || e.target.closest?.('#top, #say button, #say form')) return;
+  if (paused() || e.target.closest?.('#top, #podium, #say button, #say form')) return;
   e.preventDefault(); wake();
   if (e.type === 'touchstart' && mode === 'dead' && performance.now() - endedAt > 350) restart();
   const rects = pads.map(b => [b.dataset.k, b.getBoundingClientRect()]); thumbs.clear();
@@ -100,7 +100,7 @@ function hello() {
   say(fresh ? 'Carrot Moto' : level.name, level.hint + '<br>' + (touch.on ? '<em>Hold Gas to start</em>' : '<kbd>↑</kbd>Gas <kbd>↓</kbd>Brake <kbd>←</kbd><kbd style="margin-left:0">→</kbd>Lean <kbd>Space</kbd>Turn'), fresh ? '' : `Level ${at + 1}`);
 }
 function ended() {
-  mode = ride.status; endedAt = performance.now();
+  mode = ride.status; endedAt = performance.now(); podium();
   const retry = touch.on ? '<em>Tap to try again</em>' : '<kbd>Enter</kbd>Try again';
   if (mode === 'dead') { const h = headOf(ride); fly.crash(h.x, h.y, ride.body.vx, ride.body.vy); boo(); say(ride.cause === 'killer' ? 'Burr!' : 'Bonk!', retry); return; }
   const f = level.objects.find(o => o.type === 'flower'); if (!calm) fly.win(f.x, f.y); yay();
@@ -126,22 +126,30 @@ async function upload() {
     }
   } finally { sending = false; }
 }
-const plain = s => s.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
+const CHEVRON = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>', plain = s => s.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
 const nameForm = (label, value = '') => `<form class="name"><input id="who" type="text" maxlength="16" placeholder="Your name" aria-label="Your name" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done" value="${plain(value)}"><button>${label}</button></form>`;
 function takeName(form, then) { form.onsubmit = e => { e.preventDefault(); const n = cleanName(form.querySelector('input').value); if (!n) { form.querySelector('input').focus(); return; } store.set('name', n); document.activeElement?.blur(); then(); }; }
 async function placed() {      // on the win screen: your place, or the question of who you are
   const box = $('rank'), here = level.id, show = () => {
-    const b = known.get(here); if (!box.isConnected || !b) return;
+    const b = known.get(here); podium(); if (!box.isConnected || !b) return;
     if (b.me) {
       const a = b.ahead && b.me.rank > 1 ? b.ahead : null; box.innerHTML = `<button>Number ${b.me.rank} of ${b.total}</button>` + (a ? `<button>Race ${plain(String(a.name))}</button>` : '');
       box.firstChild.onclick = () => menu(true, 'boards'); if (a) box.lastChild.onclick = async e => { const t = e.target; t.disabled = true; t.textContent = 'Fetching…'; const no = await race(at, a.id); if (no) t.textContent = no; };
     }
-    else if (!cleanName(store.get('name')) && runOf(at)) { box.innerHTML = nameForm('Join the leaderboard'); takeName(box.firstChild, async () => { box.textContent = 'Sending your run…'; await upload(); if (box.isConnected && !known.get(here)?.me) box.textContent = refused || 'No connection. Your run is kept and goes up later.'; else show(); }); }
+    else if (!cleanName(store.get('name')) && runOf(at)) { box.innerHTML = nameForm('Save my time'); takeName(box.firstChild, async () => { box.textContent = 'Sending your run…'; await upload(); if (box.isConnected && !known.get(here)?.me) box.textContent = refused || 'No connection. Your run is kept and goes up later.'; else show(); }); }
     else box.innerHTML = '';
   };
   if (cleanName(store.get('name'))) await upload();
-  const b = await net.top(here); if (b.rows) known.set(here, b); show();
+  await look(here); show();
 }
+// this map's top three, on the map itself while you're not riding
+async function look(id) { const b = await net.top(id); if (b.rows) known.set(id, b); if (level.id === id) podium(); }
+function podium() {
+  const b = known.get(level.id), box = $('podium'); box.hidden = !b || mode !== 'ready' && mode !== 'won'; if (box.hidden) return;
+  const top = b.rows.slice(0, 3), rows = b.me && b.me.rank > 3 ? [...top, b.me] : top;
+  box.innerHTML = `<strong>Leaderboard${CHEVRON}</strong>` + (rows.length ? rows.map(r => `<span${r.me ? ' class="me"' : ''}><b>${r.rank}</b><u>${plain(String(r.name))}</u><i>${fmt(r.steps * DT)}</i></span>`).join('') : '<em>No times yet. Be the first!</em>');
+}
+$('podium').onclick = () => { wake(); menu(true, 'boards'); };
 // picks whose ghost to race on a level (no id: your own again) and goes there; gives back what went wrong, if anything
 async function race(i, id) {
   const l = LEVELS[i], from = level;
@@ -167,7 +175,7 @@ async function showBoard(i = looking) {
 }
 $('ranks').onclick = async e => { const b = e.target.closest('button'); if (!b) return; wake(); const n = looking; $('tip').textContent = 'Fetching the ride…'; const no = await race(n, +b.dataset.run); if (no) $('tip').textContent = no; };
 $('before').onclick = () => showBoard(looking - 1); $('after').onclick = () => showBoard(looking + 1);
-function tab(name) { const b = name === 'boards'; $('boards').hidden = !b; $('grid').hidden = b; $('t-levels').setAttribute('aria-selected', !b); $('t-boards').setAttribute('aria-selected', b); if (b) showBoard(at); }
+function tab(name, i = at) { const b = name === 'boards'; $('boards').hidden = !b; $('grid').hidden = b; $('t-levels').setAttribute('aria-selected', !b); $('t-boards').setAttribute('aria-selected', b); if (b) showBoard(i); }
 $('t-levels').onclick = () => tab('levels'); $('t-boards').onclick = () => tab('boards');
 addEventListener('online', upload);
 
@@ -179,10 +187,16 @@ const maps = LEVELS.map(l => {
 });
 function menu(open, page = 'levels') {
   release(); $('menu').hidden = !open; if (!open) { last = 0; document.activeElement?.blur(); return; }
-  $('grid').innerHTML = LEVELS.map((l, i) => { const t = bestOf(l.id); return `<button data-i="${i}"${i === at ? ' class="now"' : ''}>${maps[i]}<b>${i + 1}. ${l.name}</b><span${t === null ? '>Not finished' : ` class="done">${fmt(t)}`}</span></button>`; }).join('');
-  tab(page); $('menu').scrollTop = 0; if (page !== 'levels') return; const now = $('grid').children[at]; now.focus({ preventScroll: true }); if (now.getBoundingClientRect().bottom > innerHeight) now.scrollIntoView({ block: 'center' });
+  $('grid').innerHTML = LEVELS.map((l, i) => { const t = bestOf(l.id); return `<div${i === at ? ' class="now"' : ''}><button data-i="${i}">${maps[i]}<b>${i + 1}. ${l.name}</b><span${t === null ? '>Not finished' : ` class="done">${fmt(t)}`}</span></button><button data-b="${i}" aria-label="Leaderboard for ${l.name}"></button></div>`; }).join('');
+  holders(); net.records().then(r => { if (r.records) { records = r.records; holders(); } });
+  tab(page); $('menu').scrollTop = 0; if (page !== 'levels') return; const now = $('grid').children[at].firstChild; now.focus({ preventScroll: true }); if (now.getBoundingClientRect().bottom > innerHeight) now.scrollIntoView({ block: 'center' });
 }
-$('grid').onclick = e => { const b = e.target.closest('button'); if (!b) return; wake(); menu(false); load(+b.dataset.i); };
+// under each map: who holds its record, and the way to its leaderboard
+let records = {};
+function holders() {
+  LEVELS.forEach((l, i) => { const r = records[l.id], f = r?.first, b = $('grid').querySelector(`[data-b="${i}"]`); if (b) b.innerHTML = `<span>${f ? `<small>${f.me ? 'You hold the record' : 'Record'}</small>${f.me ? '' : plain(String(f.name)) + ' '}${fmt(f.steps * DT)}` : `<small>Leaderboard</small>${r ? 'No times yet' : 'Open'}`}</span>${CHEVRON}`; });
+}
+$('grid').onclick = e => { const b = e.target.closest('button'); if (!b) return; wake(); if (b.dataset.b) { $('menu').scrollTop = 0; return tab('boards', +b.dataset.b); } menu(false); load(+b.dataset.i); };
 $('shut').onclick = () => menu(false);
 $('levels').onclick = () => { wake(); menu(true); };
 

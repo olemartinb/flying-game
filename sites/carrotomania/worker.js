@@ -24,6 +24,8 @@ export class Board extends DurableObject {
     const [ahead] = mine ? this.sql.exec('SELECT id, name, steps FROM runs WHERE steps < ? OR (steps = ? AND at < ?) ORDER BY steps DESC, at DESC LIMIT 1', mine.steps, mine.steps, mine.at).toArray() : [];
     return { rows, total, me, ahead: ahead || null };
   }
+  // just the record and your own place, for the level menu
+  lead(player) { const { rows, total, me } = this.top(player); return { first: rows[0] || null, total, me }; }
   // one rider's run, for others to race as a ghost
   run(id) { return this.sql.exec('SELECT name, steps, keys FROM runs WHERE id = ?', id).toArray()[0] || null; }
   // asked before the ride is replayed, since that is what costs
@@ -62,10 +64,13 @@ function file(req, path) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), id = url.searchParams.get('level'), level = LEVELS.find(l => l.id === id);
-    if (url.pathname !== '/api/board') return file(req, url.pathname);
-    if (!level) return json({ error: 'No such level.' }, 404);
+    if (!url.pathname.startsWith('/api/')) return file(req, url.pathname);
+    if (!['/api/board', '/api/records'].includes(url.pathname)) return json({ error: 'Nothing here.' }, 404);
     const secret = req.headers.get('x-player') || '', player = /^[\w-]{16,64}$/.test(secret) ? await scramble(secret) : '';
-    const board = env.BOARD.get(env.BOARD.idFromName(`${id}:${stamp(level)}`));
+    const boardOf = l => env.BOARD.get(env.BOARD.idFromName(`${l.id}:${stamp(l)}`));
+    if (url.pathname === '/api/records') return req.method === 'GET' ? json({ records: Object.fromEntries(await Promise.all(LEVELS.map(async l => [l.id, await boardOf(l).lead(player)]))) }) : json({ error: 'Not like that.' }, 405);
+    if (!level) return json({ error: 'No such level.' }, 404);
+    const board = boardOf(level);
     if (req.method === 'GET' && url.searchParams.has('run')) {
       const run = await board.run(Math.floor(+url.searchParams.get('run')) || 0);
       return run ? json({ ...run, stamp: stamp(level) }) : json({ error: 'That run is gone.' }, 404);

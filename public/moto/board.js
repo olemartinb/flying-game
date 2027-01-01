@@ -11,10 +11,10 @@ export function boards(store) {
   const ask = async (level, body, run) => {
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 9000);
     try {
-      const r = await fetch('api/board?level=' + encodeURIComponent(level) + (run ? '&run=' + run : ''), { method: body ? 'POST' : 'GET', headers: { 'x-player': id, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body), signal: stop.signal });
+      const r = await fetch(!level ? 'api/records' : 'api/board?level=' + encodeURIComponent(level) + (run ? '&run=' + run : ''), { method: body ? 'POST' : 'GET', headers: { 'x-player': id, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body), signal: stop.signal });
       const out = await r.json(); if (!r.ok) return { error: String(out.error || 'Something went wrong.'), final: r.status < 500 && r.status !== 429 };
-      return Array.isArray(out.rows) || typeof out.keys === 'string' ? out : { error: 'offline', offline: true };
+      return Array.isArray(out.rows) || typeof out.keys === 'string' || out.records ? out : { error: 'offline', offline: true };
     } catch { return { error: 'offline', offline: true }; } finally { clearTimeout(timer); }
   };
-  return { top: level => ask(level), send: (level, run) => ask(level, run), run: (level, id) => ask(level, null, id) };
+  return { top: level => ask(level), send: (level, run) => ask(level, run), run: (level, id) => ask(level, null, id), records: () => ask('') };
 }
